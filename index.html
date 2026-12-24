@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>มนุษย์จิ๋ว AR</title>
+<style>
+  :root{--ink:#f4ece2;--bg:#15110d;--accent:#e2a06a}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:"Noto Sans Thai",system-ui,sans-serif;overflow:hidden}
+
+  /* ---- หน้าเริ่มต้น (นอกโหมด AR) ---- */
+  #intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;
+         gap:18px;padding:28px;overflow:auto}
+  h1{font-size:1.35rem;margin:0}
+  p{margin:0;line-height:1.65;color:#c7b6a4;font-size:.92rem}
+  #go{font:inherit;font-size:1rem;padding:15px;border:0;border-radius:14px;
+      background:var(--accent);color:#1a1209;font-weight:600}
+  #go:disabled{background:#4a4038;color:#9b8c7c}
+  ul{margin:0;padding-left:1.1em;color:#c7b6a4;font-size:.88rem;line-height:1.8}
+
+  /* ---- ชั้นควบคุมระหว่างอยู่ในโหมด AR ---- */
+  #overlay{position:fixed;inset:0;display:none;pointer-events:none}
+  #overlay.on{display:block}
+  #hint{position:absolute;top:env(safe-area-inset-top,12px);left:0;right:0;text-align:center;
+        font-size:.85rem;padding:10px;text-shadow:0 1px 6px #000}
+  #bar{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
+       display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 14px;pointer-events:auto}
+  #bar button{font:inherit;font-size:.9rem;padding:12px 16px;border:0;border-radius:999px;
+              background:rgba(20,15,10,.72);color:var(--ink);backdrop-filter:blur(8px)}
+  #bar button.hot{background:var(--accent);color:#1a1209}
+  #say{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
+       text-align:center;font-size:.95rem;text-shadow:0 1px 8px #000;min-height:1.4em}
+</style>
+</head>
+<body>
+
+<div id="intro">
+  <h1>มนุษย์จิ๋ว AR</h1>
+  <p>วางคนตัวสูง 15 เซนติเมตรลงบนโต๊ะจริงของคุณ คุยกับเขา ให้ขนม แล้วจับยกขึ้นบินได้</p>
+  <ul>
+    <li>เล็งกล้องไปที่พื้นราบจนเห็นวงกลม แล้วแตะเพื่อวางตัว</li>
+    <li>แตะที่ตัวเขาเพื่ออุ้มขึ้น แตะอีกครั้งเพื่อปล่อย</li>
+    <li>ปุ่มขนมจะวางของกินตรงวงกลม เขาจะเดินไปหาเอง</li>
+    <li>ปุ่มไมค์ให้พูดคุยด้วยเสียง</li>
+  </ul>
+  <button id="go" disabled>กำลังตรวจสอบเครื่อง…</button>
+  <p id="why"></p>
+</div>
+
+<div id="overlay">
+  <div id="hint">ส่ายกล้องช้าๆ ให้มองเห็นพื้น</div>
+  <div id="say"></div>
+  <div id="bar">
+    <button id="snack">ให้ขนม</button>
+    <button id="mic">พูดคุย</button>
+    <button id="reset">วางใหม่</button>
+  </div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ───────────────────────── ตรวจว่าเครื่องรองรับไหม ─────────────────────────
+const goBtn = document.getElementById('go'), why = document.getElementById('why');
+const WHERE = 'ต้องเปิดลิงก์ https ด้วย Chrome บนมือถือ Android ที่มี Google Play Services for AR ' +
+              'คอมพิวเตอร์และ iPhone ยังเปิดโหมดนี้ไม่ได้';
+let settled = false;
+function verdict(label, msg){
+  if (settled) return;
+  settled = true;
+  goBtn.disabled = true; goBtn.textContent = label; why.textContent = msg;
+}
+function ready(){
+  if (settled) return;
+  settled = true;
+  goBtn.disabled = false; goBtn.textContent = 'เริ่มกล้อง'; why.textContent = '';
+}
+
+// why: เคยค้างที่ข้อความ "กำลังตรวจสอบ" เพราะการตรวจสอบ reject ได้ และไม่มีตัวดัก
+if (window.top !== window.self)
+  verdict('เปิดในหน้าต่างจริงก่อน', 'ตอนนี้หน้านี้ถูกฝังอยู่ในกรอบพรีวิว ซึ่งเปิดกล้องไม่ได้ ' + WHERE);
+else if (!window.isSecureContext)
+  verdict('ต้องเป็น https', 'หน้านี้เปิดผ่าน http หรือไฟล์ในเครื่อง เบราว์เซอร์จึงไม่ยอมให้ใช้กล้อง ' + WHERE);
+else if (!('xr' in navigator))
+  verdict('เบราว์เซอร์นี้ไม่มี WebXR', WHERE);
+else {
+  setTimeout(() => verdict('ตรวจสอบไม่สำเร็จ', 'เครื่องไม่ตอบกลับว่ารองรับหรือไม่ ' + WHERE), 4000);
+  navigator.xr.isSessionSupported('immersive-ar')
+    .then(ok => ok ? ready() : verdict('เครื่องนี้ยังใช้ไม่ได้', WHERE))
+    .catch(err => verdict('ตรวจสอบไม่สำเร็จ', (err && err.message ? err.message + ' — ' : '') + WHERE));
+}
+
+// ───────────────────────── ฉากและการเรนเดอร์ ─────────────────────────
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.01, 40);
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.xr.enabled = true;
+document.body.appendChild(renderer.domElement);
+renderer.domElement.style.display = 'none';
+
+// แสง: ค่าเริ่มต้นแบบกลางๆ แล้วให้ light estimation มาทับทีหลัง
+const ambient = new THREE.HemisphereLight(0xffffff, 0x604830, 1.1);
+scene.add(ambient);
+const sun = new THREE.DirectionalLight(0xfff0dd, 1.5);
+const sunDir = new THREE.Vector3(0.4, 1.0, 0.35).normalize();   // ทิศแสง อัปเดตจากห้องจริง
+sun.position.copy(sunDir);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+const sc = sun.shadow.camera;
+sc.near = 0.05; sc.far = 4; sc.left = sc.bottom = -0.6; sc.right = sc.top = 0.6;
+scene.add(sun, sun.target);
+
+// พื้นรับเงา โปร่งใสทั้งหมด เห็นเฉพาะเงาที่ตกลงมา
+const shadowPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(2, 2),
+  new THREE.ShadowMaterial({opacity: 0.32})
+);
+shadowPlane.rotation.x = -Math.PI/2;
+shadowPlane.receiveShadow = true;
+shadowPlane.visible = false;
+scene.add(shadowPlane);
+
+// ───────────────────────── วงเล็งจากการตรวจจับพื้น ─────────────────────────
+const reticle = new THREE.Mesh(
+  new THREE.RingGeometry(0.045, 0.055, 32).rotateX(-Math.PI/2),
+  new THREE.MeshBasicMaterial({color:0xe2a06a, transparent:true, opacity:0.9})
+);
+reticle.matrixAutoUpdate = false;
+reticle.visible = false;
+scene.add(reticle);
+
+// ───────────────────────── สร้างตัวละครจากรูปทรงพื้นฐาน ─────────────────────────
+const SKIN = 0xf0c7a0, CLOTH = 0x5b7fa6, HAIR = 0x3b2a20, SHOE = 0x4a3b30;
+const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:0.75, metalness:0.0});
+function piece(geo, color, x, y, z){
+  const m = new THREE.Mesh(geo, mat(color));
+  m.position.set(x, y, z); m.castShadow = true; return m;
+}
+
+// สูงรวม 0.15 เมตร วัดจากฝ่าเท้าถึงหัว
+const H = 0.15;
+const person = new THREE.Group();
+const hip = new THREE.Group();            hip.position.y = H*0.46;  person.add(hip);
+const torso = piece(new THREE.CapsuleGeometry(H*0.115, H*0.20, 4, 12), CLOTH, 0, H*0.12, 0);
+hip.add(torso);
+const neck = new THREE.Group();           neck.position.y = H*0.26;  hip.add(neck);
+const head = piece(new THREE.SphereGeometry(H*0.135, 20, 16), SKIN, 0, H*0.12, 0);
+neck.add(head);
+head.add(piece(new THREE.SphereGeometry(H*0.142, 18, 14, 0, Math.PI*2, 0, Math.PI*0.52), HAIR, 0, 0, 0));
+const eyeGeo = new THREE.SphereGeometry(H*0.022, 10, 8);
+head.add(piece(eyeGeo, 0x241a14, -H*0.05, H*0.01, H*0.118));
+head.add(piece(eyeGeo, 0x241a14,  H*0.05, H*0.01, H*0.118));
+
+function limb(len, thick, color, px){
+  const g = new THREE.Group(); g.position.set(px, 0, 0);
+  const m = piece(new THREE.CapsuleGeometry(thick, len, 4, 10), color, 0, -len/2 - thick, 0);
+  g.add(m); return g;
+}
+const armL = limb(H*0.26, H*0.035, SKIN, -H*0.13), armR = limb(H*0.26, H*0.035, SKIN,  H*0.13);
+armL.position.y = armR.position.y = H*0.22; hip.add(armL, armR);
+const legL = limb(H*0.30, H*0.045, CLOTH, -H*0.06), legR = limb(H*0.30, H*0.045, CLOTH,  H*0.06);
+hip.add(legL, legR);
+legL.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36, H*0.02));
+legR.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36, H*0.02));
+
+person.visible = false;
+scene.add(person);
+
+// ───────────────────────── ขนม ─────────────────────────
+const snack = new THREE.Mesh(
+  new THREE.TorusGeometry(H*0.085, H*0.038, 10, 20).rotateX(Math.PI/2),
+  new THREE.MeshStandardMaterial({color:0xd98f4a, roughness:0.6})
+);
+snack.castShadow = true; snack.visible = false;
+scene.add(snack);
+
+// ───────────────────────── สถานะ ─────────────────────────
+const S = {placed:false, mode:'idle', t:0, held:false, holdDist:0.35,
+           groundY:0, vel:0, target:null, chew:0, speakT:0, turn:0};
+const say = document.getElementById('say'), hint = document.getElementById('hint');
+function tell(txt, secs=3.5){ say.textContent = txt; S.speakT = secs; }
+
+// ───────────────────────── สมองสำหรับบทสนทนา ─────────────────────────
+// TODO: ต่อ LLM จริงตรงนี้ ใส่ endpoint กับคีย์ของคุณเอง แล้ว return ข้อความกลับมา
+//   const r = await fetch('https://your-endpoint/chat', {method:'POST',
+//     headers:{'content-type':'application/json'},
+//     body: JSON.stringify({text, context:{holding:S.held, mode:S.mode}})});
+//   return (await r.json()).reply;
+async function brain(text){
+  const t = (text || '').toLowerCase();
+  if (/หิว|กิน|ขนม/.test(t)) return 'หิวแล้วครับ มีอะไรให้กินบ้าง';
+  if (/บิน|ยก|อุ้ม/.test(t)) return 'ค่อยๆ นะ สูงมากเลย';
+  if (/ชื่อ|เรียก/.test(t)) return 'ยังไม่มีชื่อเลย ตั้งให้หน่อยสิ';
+  if (/สวัสดี|หวัดดี|ดี/.test(t)) return 'สวัสดีครับ ตัวใหญ่จังเลย';
+  return 'ได้ยินแล้วครับ ว่า ' + (text || 'อะไรนะ');
+}
+function speak(txt){
+  tell(txt, 4);
+  try {
+    const u = new SpeechSynthesisUtterance(txt);
+    u.lang = 'th-TH'; u.pitch = 1.7; u.rate = 1.05;
+    speechSynthesis.speak(u);
+  } catch(e){}
+  S.mode = 'talk'; S.t = 0;
+}
+
+// ───────────────────────── ท่าทาง ─────────────────────────
+function pose(dt){
+  S.t += dt;
+  const breathe = Math.sin(S.t*2.2)*0.012;
+  hip.position.y = H*0.46 + breathe*(S.mode==='walk'?0.4:1);
+
+  if (S.held){
+    // ห้อยอยู่กลางอากาศ แขนกางออก ขาแกว่ง
+    armL.rotation.z =  1.25 + Math.sin(S.t*7)*0.18;
+    armR.rotation.z = -1.25 - Math.sin(S.t*7)*0.18;
+    legL.rotation.x = Math.sin(S.t*5)*0.5;
+    legR.rotation.x = -Math.sin(S.t*5)*0.5;
+    neck.rotation.x = -0.25;
+    return;
+  }
+  if (S.mode === 'walk'){
+    const sw = Math.sin(S.t*9);
+    legL.rotation.x =  sw*0.6;  legR.rotation.x = -sw*0.6;
+    armL.rotation.x = -sw*0.45; armR.rotation.x =  sw*0.45;
+    armL.rotation.z = 0.1; armR.rotation.z = -0.1;
+    neck.rotation.x = 0;
+  } else if (S.mode === 'eat'){
+    armR.rotation.x = -2.0; armR.rotation.z = -0.5;
+    armL.rotation.x = 0; armL.rotation.z = 0.12;
+    legL.rotation.x = legR.rotation.x = 0;
+    neck.rotation.x = 0.18 + Math.sin(S.t*14)*0.1;   // เคี้ยว
+  } else if (S.mode === 'talk'){
+    neck.rotation.x = Math.sin(S.t*8)*0.12;
+    neck.rotation.y = Math.sin(S.t*2.3)*0.25;
+    armL.rotation.z =  0.25 + Math.sin(S.t*6)*0.2;
+    armR.rotation.z = -0.25 - Math.sin(S.t*6)*0.2;
+    legL.rotation.x = legR.rotation.x = 0;
+    if (S.t > 4) { S.mode = 'idle'; S.t = 0; }
+  } else {
+    // ยืนเฉยๆ มองซ้ายขวาเป็นครั้งคราว
+    legL.rotation.x = legR.rotation.x = 0;
+    armL.rotation.x = armR.rotation.x = 0;
+    armL.rotation.z =  0.12; armR.rotation.z = -0.12;
+    neck.rotation.y = Math.sin(S.t*0.6)*0.5 * (Math.sin(S.t*0.21)>0.3?1:0.1);
+    neck.rotation.x = 0;
+  }
+}
+
+// ───────────────────────── ลูปหลัก ─────────────────────────
+let hitTestSource = null, localSpace = null, lightProbe = null, last = 0;
+
+function update(dt, frame){
+  // วงเล็งจาก hit-test
+  if (hitTestSource && frame){
+    const hits = frame.getHitTestResults(hitTestSource);
+    if (hits.length){
+      const p = hits[0].getPose(localSpace);
+      reticle.visible = !S.held;
+      reticle.matrix.fromArray(p.transform.matrix);
+      if (!S.placed) hint.textContent = 'แตะเพื่อวางเขาลงตรงวงกลม';
+    } else if (!S.placed) {
+      reticle.visible = false;
+      hint.textContent = 'ส่ายกล้องช้าๆ ให้มองเห็นพื้น';
+    }
+  }
+
+  // แสงจากห้องจริง
+  if (lightProbe && frame){
+    const est = frame.getLightEstimate(lightProbe);
+    if (est){
+      const sh = est.sphericalHarmonicsCoefficients;
+      if (sh) ambient.intensity = Math.min(2.2, Math.max(0.35, sh[0]*0.9 + 0.3));
+      const d = est.primaryLightDirection, i = est.primaryLightIntensity;
+      if (d && i){
+        sunDir.set(d.x, Math.max(0.3, d.y), d.z).normalize();
+        sun.intensity = Math.min(2.6, Math.max(0.4, (i.x+i.y+i.z)/3));
+      }
+    }
+  }
+
+  if (!S.placed) return;
+
+  if (S.held){
+    // ลอยอยู่ข้างหน้ากล้องตามระยะที่จับไว้
+    const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+    const want = camera.position.clone().addScaledVector(dir, S.holdDist);
+    person.position.lerp(want, 1 - Math.pow(0.001, dt));
+    person.lookAt(camera.position.x, person.position.y, camera.position.z);
+  } else if (S.vel !== 0 || person.position.y > S.groundY + 0.0005){
+    // ตกลงพื้น
+    S.vel -= 9.8*dt;
+    person.position.y += S.vel*dt;
+    if (person.position.y <= S.groundY){
+      person.position.y = S.groundY;
+      if (S.vel < -0.9) speak('โอ๊ย ตกแรงไปนิดนึง');
+      S.vel = 0;
+    }
+  } else if (S.target){
+    // เดินไปหาขนม
+    const to = S.target.clone().sub(person.position); to.y = 0;
+    const d = to.length();
+    if (d > 0.02){
+      S.mode = 'walk';
+      to.normalize();
+      person.position.addScaledVector(to, Math.min(0.055*dt*(1+d), d));
+      const want = Math.atan2(to.x, to.z);
+      S.turn += ((want - S.turn + Math.PI*3) % (Math.PI*2) - Math.PI) * Math.min(1, dt*6);
+      person.rotation.y = S.turn;
+    } else {
+      S.mode = 'eat'; S.t = 0; S.target = null; S.chew = 2.2;
+      tell('อืม อร่อย', 2.4);
+    }
+  }
+
+  if (S.chew > 0){
+    S.chew -= dt;
+    snack.scale.setScalar(Math.max(0.001, S.chew/2.2));
+    if (S.chew <= 0){ snack.visible = false; snack.scale.setScalar(1); S.mode = 'idle'; S.t = 0; }
+  }
+
+  shadowPlane.position.set(person.position.x, S.groundY + 0.0005, person.position.z);
+  sun.target.position.copy(person.position);
+  sun.target.updateMatrixWorld();
+  sun.position.copy(person.position).addScaledVector(sunDir, 0.6);
+
+  if (S.speakT > 0){ S.speakT -= dt; if (S.speakT <= 0) say.textContent = ''; }
+  pose(dt);
+}
+
+renderer.setAnimationLoop((time, frame) => {
+  const dt = last ? Math.min(0.05, (time - last)/1000) : 0.016;
+  last = time;
+  update(dt, frame);
+  renderer.render(scene, camera);
+});
+
+// ───────────────────────── การแตะหน้าจอ ─────────────────────────
+function tap(){
+  if (!S.placed){
+    if (!reticle.visible) return;
+    const p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+    person.position.copy(p); S.groundY = p.y; S.placed = true;
+    person.visible = true; shadowPlane.visible = true;
+    hint.textContent = 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
+    speak('สวัสดีครับ');
+    return;
+  }
+  // แตะโดนตัวเขาไหม
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
+  const near = ray.ray.distanceSqToPoint(
+    person.position.clone().setY(person.position.y + H*0.5));
+  if (S.held){
+    S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
+    tell('วืดดด', 1.5);
+  } else if (near < 0.012){
+    S.held = true; S.target = null; S.mode = 'fly'; S.t = 0;
+    S.holdDist = camera.position.distanceTo(person.position);
+    speak('หวาาา บินได้');
+  }
+}
+
+document.getElementById('snack').onclick = e => {
+  e.stopPropagation();
+  if (!S.placed || !reticle.visible) { tell('เล็งไปที่พื้นก่อนนะ', 2); return; }
+  const p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+  snack.position.copy(p).setY(S.groundY + H*0.04);
+  snack.visible = true; snack.scale.setScalar(1);
+  S.target = p.clone().setY(S.groundY); S.chew = 0;
+  tell('อะไรน่ะ', 2);
+};
+
+document.getElementById('reset').onclick = e => {
+  e.stopPropagation();
+  S.placed = false; S.held = false; S.target = null; S.chew = 0; S.vel = 0;
+  person.visible = false; snack.visible = false; shadowPlane.visible = false;
+  hint.textContent = 'ส่ายกล้องช้าๆ ให้มองเห็นพื้น'; hintTimer = 0;
+};
+
+// ───────────────────────── เสียงพูด ─────────────────────────
+const micBtn = document.getElementById('mic');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+if (!SR) micBtn.style.display = 'none';
+micBtn.onclick = e => {
+  e.stopPropagation();
+  if (!SR) return;
+  if (rec){ rec.stop(); return; }
+  rec = new SR();
+  rec.lang = 'th-TH'; rec.interimResults = false; rec.maxAlternatives = 1;
+  micBtn.classList.add('hot'); micBtn.textContent = 'ฟังอยู่…';
+  rec.onresult = async ev => {
+    const text = ev.results[0][0].transcript;
+    tell('คุณ: ' + text, 2.5);
+    speak(await brain(text));
+  };
+  rec.onerror = () => tell('ไม่ได้ยินเลย', 2);
+  rec.onend = () => { rec = null; micBtn.classList.remove('hot'); micBtn.textContent = 'พูดคุย'; };
+  rec.start();
+};
+
+// ───────────────────────── เริ่มเซสชัน AR ─────────────────────────
+const overlay = document.getElementById('overlay');
+goBtn.onclick = async () => {
+  let session;
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['dom-overlay', 'light-estimation'],
+      domOverlay: {root: overlay}
+    });
+  } catch (err) {
+    why.textContent = 'เปิดกล้องไม่ได้: ' + err.message;
+    return;
+  }
+  document.getElementById('intro').style.display = 'none';
+  renderer.domElement.style.display = 'block';
+  overlay.classList.add('on');
+
+  renderer.xr.setReferenceSpaceType('local');
+  await renderer.xr.setSession(session);
+  localSpace = renderer.xr.getReferenceSpace();
+  const viewer = await session.requestReferenceSpace('viewer');
+  hitTestSource = await session.requestHitTestSource({space: viewer});
+  try { lightProbe = await session.requestLightProbe(); } catch(e){ lightProbe = null; }
+
+  // แตะที่ภาพกล้องคือสั่งงาน ส่วนแตะที่ปุ่มไม่ให้นับเป็นการแตะฉาก
+  session.addEventListener('select', tap);
+  overlay.addEventListener('beforexrselect', ev => ev.preventDefault());
+
+  session.addEventListener('end', () => {
+    hitTestSource = null; lightProbe = null;
+    overlay.classList.remove('on');
+    renderer.domElement.style.display = 'none';
+    document.getElementById('intro').style.display = 'flex';
+  });
+};
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
