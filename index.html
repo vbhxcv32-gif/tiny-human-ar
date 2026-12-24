@@ -409,8 +409,14 @@ renderer.setAnimationLoop((time, frame) => {
 // ───────────────────────── การแตะหน้าจอ ─────────────────────────
 function tap(){
   if (!S.placed){
-    if (!reticle.visible) return;
-    const p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+    // ไม่มี hit-test ก็วางไว้ข้างหน้ากล้องครึ่งเมตร ต่ำลงมาหน่อยให้เหมือนวางบนโต๊ะ
+    let p;
+    if (reticle.visible) p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+    else if (!hitTestSource){
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      dir.y = 0; dir.normalize();
+      p = camera.position.clone().addScaledVector(dir, 0.5).setY(camera.position.y - 0.3);
+    } else return;
     person.position.copy(p); S.groundY = p.y; S.placed = true;
     person.visible = true; shadowPlane.visible = true;
     hint.textContent = 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
@@ -482,17 +488,33 @@ micBtn.onclick = e => {
 // ───────────────────────── เริ่มเซสชัน AR ─────────────────────────
 const overlay = document.getElementById('overlay');
 goBtn.onclick = async () => {
-  let session;
-  try {
-    session = await navigator.xr.requestSession('immersive-ar', {
+  // why: บางเครื่องและบางเบราว์เซอร์ปฏิเสธคำขอที่มีออปชันครบ แต่รับคำขอที่เรียบง่ายกว่า
+  // จึงไล่ลองจากดีที่สุดลงไปหาน้อยที่สุด แทนที่จะยอมแพ้ตั้งแต่แบบแรก
+  const tries = [
+    {name: 'ครบทุกอย่าง', opt: {
       requiredFeatures: ['hit-test'],
       optionalFeatures: ['dom-overlay', 'light-estimation', 'depth-sensing'],
-      depthSensing: {usagePreference: ['cpu-optimized'],
-                     dataFormatPreference: ['luminance-alpha']},
-      domOverlay: {root: overlay}
-    });
-  } catch (err) {
-    why.textContent = 'เปิดกล้องไม่ได้: ' + err.message;
+      depthSensing: {usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha']},
+      domOverlay: {root: overlay}}},
+    {name: 'ไม่มีความลึก', opt: {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['dom-overlay', 'light-estimation'],
+      domOverlay: {root: overlay}}},
+    {name: 'ไม่มีปุ่มลอย', opt: {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['light-estimation']}},
+    {name: 'พื้นฐานที่สุด', opt: {requiredFeatures: ['hit-test']}},
+    {name: 'ไม่หาพื้น', opt: {}}
+  ];
+  let session = null, lastErr = null;
+  for (const t of tries){
+    try { session = await navigator.xr.requestSession('immersive-ar', t.opt); break; }
+    catch (err) { lastErr = err; }
+  }
+  if (!session){
+    why.textContent = 'เปิดกล้องไม่ได้: ' + (lastErr ? lastErr.message : 'ไม่ทราบสาเหตุ') +
+      ' — ถ้าหน้านี้เปิดอยู่ในเบราว์เซอร์ย่อยของแอปอื่น ให้เลือกเปิดในแอป Chrome จริงก่อน ' +
+      'และตรวจว่าติดตั้ง Google Play Services for AR จาก Play Store แล้ว';
     return;
   }
   document.getElementById('intro').style.display = 'none';
@@ -503,7 +525,8 @@ goBtn.onclick = async () => {
   await renderer.xr.setSession(session);
   localSpace = renderer.xr.getReferenceSpace();
   const viewer = await session.requestReferenceSpace('viewer');
-  hitTestSource = await session.requestHitTestSource({space: viewer});
+  try { hitTestSource = await session.requestHitTestSource({space: viewer}); }
+  catch (e) { hitTestSource = null; hint.textContent = 'เครื่องนี้หาพื้นเองไม่ได้ แตะหน้าจอเพื่อวางตรงหน้ากล้อง'; }
   try { lightProbe = await session.requestLightProbe(); } catch(e){ lightProbe = null; }
 
   // แตะที่ภาพกล้องคือสั่งงาน ส่วนแตะที่ปุ่มไม่ให้นับเป็นการแตะฉาก
