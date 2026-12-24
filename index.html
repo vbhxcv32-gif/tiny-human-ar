@@ -591,7 +591,6 @@ addEventListener('deviceorientation', e => {
 const plainBtn = document.getElementById('plain');
 plainBtn.addEventListener('click', async () => {
   log('กดปุ่มกล้องธรรมดาแล้ว');
-  ensureAudio();
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
     log('เบราว์เซอร์นี้ไม่มีคำสั่งเปิดกล้อง'); return;
   }
