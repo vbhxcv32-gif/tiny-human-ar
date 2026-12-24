@@ -55,6 +55,7 @@
   <div id="bar">
     <button id="snack">ให้ขนม</button>
     <button id="mic">พูดคุย</button>
+    <button id="occ">การบัง: รอ</button>
     <button id="reset">วางใหม่</button>
   </div>
 </div>
@@ -139,9 +140,41 @@ reticle.matrixAutoUpdate = false;
 reticle.visible = false;
 scene.add(reticle);
 
+// ───────────────────────── การบังวัตถุด้วยแผนที่ความลึก ─────────────────────────
+// ทุกพิกเซลของตัวละครถูกเทียบกับระยะจริงที่กล้องวัดได้ ถ้าของจริงอยู่ใกล้กว่า พิกเซลนั้นถูกทิ้ง
+const occl = {
+  uDepth:   {value: null},
+  uDepthUV: {value: new THREE.Matrix4()},
+  uRawToM:  {value: 0.001},
+  uRes:     {value: new THREE.Vector2(1, 1)},
+  uDepthOn: {value: false}
+};
+let depthTex = null, depthF32 = null, wantOcclusion = true, depthSeen = false;
+
+function patch(m){
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, occl);
+    sh.vertexShader = 'varying float vDepthM;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n  vDepthM = -mvPosition.z;');
+    sh.fragmentShader =
+      'uniform sampler2D uDepth;\nuniform mat4 uDepthUV;\nuniform float uRawToM;\n' +
+      'uniform vec2 uRes;\nuniform bool uDepthOn;\nvarying float vDepthM;\n' +
+      sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  if (uDepthOn) {
+    vec2 suv = gl_FragCoord.xy / uRes;
+    vec4 duv = uDepthUV * vec4(suv, 0.0, 1.0);
+    float dm = texture2D(uDepth, duv.xy).r * uRawToM;
+    if (dm > 0.05 && dm < vDepthM - 0.03) discard;   // 3 ซม. กันขอบสั่น
+  }`);
+  };
+  m.customProgramCacheKey = () => 'occluded';
+  return m;
+}
+
 // ───────────────────────── สร้างตัวละครจากรูปทรงพื้นฐาน ─────────────────────────
 const SKIN = 0xf0c7a0, CLOTH = 0x5b7fa6, HAIR = 0x3b2a20, SHOE = 0x4a3b30;
-const mat = c => new THREE.MeshStandardMaterial({color:c, roughness:0.75, metalness:0.0});
+const mat = c => patch(new THREE.MeshStandardMaterial({color:c, roughness:0.75, metalness:0.0}));
 function piece(geo, color, x, y, z){
   const m = new THREE.Mesh(geo, mat(color));
   m.position.set(x, y, z); m.castShadow = true; return m;
@@ -179,7 +212,7 @@ scene.add(person);
 // ───────────────────────── ขนม ─────────────────────────
 const snack = new THREE.Mesh(
   new THREE.TorusGeometry(H*0.085, H*0.038, 10, 20).rotateX(Math.PI/2),
-  new THREE.MeshStandardMaterial({color:0xd98f4a, roughness:0.6})
+  patch(new THREE.MeshStandardMaterial({color:0xd98f4a, roughness:0.6}))
 );
 snack.castShadow = true; snack.visible = false;
 scene.add(snack);
@@ -188,6 +221,7 @@ scene.add(snack);
 const S = {placed:false, mode:'idle', t:0, held:false, holdDist:0.35,
            groundY:0, vel:0, target:null, chew:0, speakT:0, turn:0};
 const say = document.getElementById('say'), hint = document.getElementById('hint');
+const occBtn = document.getElementById('occ');
 function tell(txt, secs=3.5){ say.textContent = txt; S.speakT = secs; }
 
 // ───────────────────────── สมองสำหรับบทสนทนา ─────────────────────────
@@ -261,6 +295,33 @@ function pose(dt){
 let hitTestSource = null, localSpace = null, lightProbe = null, last = 0;
 
 function update(dt, frame){
+  // แผนที่ความลึกของห้อง อัปเดตทุกเฟรม
+  occl.uDepthOn.value = false;
+  if (wantOcclusion && frame && localSpace){
+    let di = null;
+    try {
+      const vp = frame.getViewerPose(localSpace);
+      if (vp && vp.views.length) di = frame.getDepthInformation(vp.views[0]);
+    } catch(e){ di = null; }
+    if (di && di.data){
+      const u16 = new Uint16Array(di.data);
+      if (!depthTex || depthTex.image.width !== di.width || depthTex.image.height !== di.height){
+        depthF32 = new Float32Array(di.width * di.height);
+        depthTex = new THREE.DataTexture(depthF32, di.width, di.height,
+                                         THREE.RedFormat, THREE.FloatType);
+        depthTex.minFilter = depthTex.magFilter = THREE.NearestFilter;
+        occl.uDepth.value = depthTex;
+      }
+      for (let i = 0; i < depthF32.length; i++) depthF32[i] = u16[i];
+      depthTex.needsUpdate = true;
+      occl.uDepthUV.value.fromArray(di.normDepthBufferFromNormView.matrix);
+      occl.uRawToM.value = di.rawValueToMeters;
+      renderer.getDrawingBufferSize(occl.uRes.value);
+      occl.uDepthOn.value = true;
+      if (!depthSeen){ depthSeen = true; occBtn.textContent = 'การบัง: เปิด'; occBtn.classList.add('hot'); }
+    }
+  }
+
   // วงเล็งจาก hit-test
   if (hitTestSource && frame){
     const hits = frame.getHitTestResults(hitTestSource);
@@ -381,6 +442,14 @@ document.getElementById('snack').onclick = e => {
   tell('อะไรน่ะ', 2);
 };
 
+occBtn.onclick = e => {
+  e.stopPropagation();
+  wantOcclusion = !wantOcclusion;
+  occBtn.classList.toggle('hot', wantOcclusion && depthSeen);
+  occBtn.textContent = 'การบัง: ' + (!wantOcclusion ? 'ปิด' : depthSeen ? 'เปิด' : 'รอ');
+  tell(wantOcclusion ? 'เปิดการบังวัตถุ' : 'ปิดการบังวัตถุ', 1.8);
+};
+
 document.getElementById('reset').onclick = e => {
   e.stopPropagation();
   S.placed = false; S.held = false; S.target = null; S.chew = 0; S.vel = 0;
@@ -417,7 +486,9 @@ goBtn.onclick = async () => {
   try {
     session = await navigator.xr.requestSession('immersive-ar', {
       requiredFeatures: ['hit-test'],
-      optionalFeatures: ['dom-overlay', 'light-estimation'],
+      optionalFeatures: ['dom-overlay', 'light-estimation', 'depth-sensing'],
+      depthSensing: {usagePreference: ['cpu-optimized'],
+                     dataFormatPreference: ['luminance-alpha']},
       domOverlay: {root: overlay}
     });
   } catch (err) {
