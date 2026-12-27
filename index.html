@@ -74,8 +74,8 @@
   .need .b i.low{background:#d2694e}
   .need.hide{display:none}
   #care.dev .need.hide{display:grid}
-  #acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
-  #acts button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
+  #acts,#acts2{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+  #acts button,#acts2 button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
                 background:#3a332c;color:var(--ink)}
   #eyeLine,#brainLine,#glbLine,#handLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
   #holo{position:fixed;inset:0;background:#000;z-index:60;display:none}
@@ -136,6 +136,15 @@
       <button data-act="buy">ซื้อเสื้อใหม่</button>
       <button data-act="send">ย้ายไปเครื่องอื่น</button>
       <button data-act="holo">โหมดพีระมิด</button>
+    </div>
+    <div id="acts2">
+      <button data-pose="นั่ง">นั่ง</button>
+      <button data-pose="ยืน">ยืน</button>
+      <button data-pose="นอน">นอน</button>
+      <button data-pose="โบกมือ">โบกมือ</button>
+      <button data-pose="กระโดด">กระโดด</button>
+      <button data-pose="หมุน">หมุนตัว</button>
+      <button data-pose="ยืดเส้น">ยืดเส้น</button>
     </div>
     <div id="eyeLine">ตาจริงยังไม่เปิด</div>
     <div class="row"><input id="keyIn" placeholder="วางคีย์ Gemini ที่นี่" autocomplete="off">
@@ -426,19 +435,20 @@ async function greet(){
 
 // บอกให้เขาทำท่าได้ด้วยเสียง ถ้ายังไม่ไว้ใจเขามีสิทธิ์ปฏิเสธ
 const POSES = [
-  [/นั่ง/, 'sit', ['นั่งก็ได้', 'โอเค นั่ง']],
-  [/ยืน|ลุก/, 'idle', ['ยืนแล้ว', 'ลุกแล้วๆ']],
-  [/นอน(?!หลับ)|เอนหลัง/, 'lie', ['ง่วงพอดีเลย', 'นอนก็ได้']],
-  [/โบกมือ|ทักทาย|ไฮ|หวัดดี/, 'wave', ['หวัดดีครับ', 'ไฮ']],
-  [/กระโดด|โดด/, 'jump', ['ดูนี่', 'เย้']],
-  [/หมุน/, 'spin', ['โอ๊ย เวียนหัว', 'หมุนแล้วนะ']],
-  [/ยืดเส้น|ยืดตัว|บิดขี้เกียจ/, 'stretch', ['อือออ สบาย', 'เมื่อยพอดี']]
+  [/นั่ง|นั้ง|sit/i, 'sit', ['นั่งก็ได้', 'โอเค นั่ง', 'นั่งแล้วนะ']],
+  [/ยืน|ลุก|stand/i, 'idle', ['ยืนแล้ว', 'ลุกแล้วๆ', 'ยืนก็ได้']],
+  [/นอน|เอนหลัง|ล้มตัว|lie|sleep/i, 'lie', ['ง่วงพอดีเลย', 'นอนก็ได้', 'เอนหน่อยละกัน']],
+  [/โบก|ทักทาย|ไฮ|หวัดดี|สวัสดี|wave|hi|hello/i, 'wave', ['หวัดดีครับ', 'ไฮ', 'สวัสดีครับ']],
+  [/กระโดด|โดด|กะโดด|jump/i, 'jump', ['ดูนี่', 'เย้', 'โดดได้สูงนะ']],
+  [/หมุน|ปั่น|spin|turn/i, 'spin', ['โอ๊ย เวียนหัว', 'หมุนแล้วนะ', 'ดูสิ']],
+  [/ยืด|บิดขี้เกียจ|stretch/i, 'stretch', ['อือออ สบาย', 'เมื่อยพอดี', 'ยืดหน่อย']]
 ];
 function tryPose(text){
   if (!L.alive || L.job || S.held) return false;
   for (const [re, mode, says] of POSES){
     if (!re.test(text || '')) continue;
-    if (L.trust < 0.3 && Math.random() < 0.55){ speak(pick(['ไม่เอา', 'ไม่อยากทำ', 'ทำไมต้องทำด้วย'])); return true; }
+    if (L.trust < 0.2 && Math.random() < 0.3){
+      speak(pick(['ยังไม่ค่อยไว้ใจคุณเท่าไหร่', 'ขอรู้จักกันก่อนได้ไหม'])); return true; }
     if (L.asleep){ speak('ง่วงอยู่นะ'); return true; }
     S.mode = mode; S.t = 0; S.target = null;
     L.bond = clamp01(L.bond + 0.015); saveLife();
@@ -765,6 +775,13 @@ document.getElementById('careName').onclick = e => {
   const now = Date.now();
   tapName = now - tapT < 700 ? tapName + 1 : 1; tapT = now;
   if (tapName >= 3){ tapName = 0; careEl.classList.toggle('dev'); paintCare(); }
+};
+document.getElementById('acts2').onclick = e => {
+  const w = e.target.dataset && e.target.dataset.pose;
+  if (!w) return;
+  e.stopPropagation();
+  if (!S.placed){ tell('วางเขาลงก่อนนะ', 2.5); return; }
+  if (!tryPose(w)) tell('ยังทำท่านั้นไม่ได้', 2);
 };
 document.getElementById('acts').onclick = e => {
   const act = e.target.dataset && e.target.dataset.act;
@@ -1260,7 +1277,8 @@ micBtn.onclick = e => {
     if (tryPose(text)) return;
     speak(await brain(text));
   };
-  rec.onerror = () => tell('ไม่ได้ยินเลย', 2);
+  rec.onerror = ev => tell('ไมค์มีปัญหา: ' + (ev.error || 'ไม่ได้ยินเลย') +
+    ' ใช้ปุ่มสั่งท่าในแผงดูแลแทนได้', 5);
   rec.onend = () => { rec = null; micBtn.classList.remove('hot'); micBtn.textContent = 'พูดคุย'; };
   rec.start();
 };
@@ -1414,14 +1432,20 @@ async function toggleHands(){
 }
 
 // แปลงจุดบนภาพกล้องเป็นจุดในโลกสามมิติ โดยเดาระยะจากขนาดฝ่ามือจริงราว 8.5 ซม.
-function palmToWorld(cx, cy, wPx){
+function palmToScreen(cx, cy, wPx){
   const va = camEl.videoWidth / camEl.videoHeight, sa = innerWidth / innerHeight;
-  let x = cx, y = cy;
-  if (va > sa) x = (cx - 0.5)*(va/sa) + 0.5; else y = (cy - 0.5)*(sa/va) + 0.5;
+  let x = cx, y = cy, k = 1;
+  if (va > sa){ k = va/sa; x = (cx - 0.5)*k + 0.5; } else { k = sa/va; y = (cy - 0.5)*k + 0.5; }
   const fpx = (innerHeight/2) / Math.tan(camera.fov*Math.PI/360);
-  const d = Math.max(0.20, Math.min(0.70, 0.085 * fpx / Math.max(8, wPx)));
-  const v = new THREE.Vector3(x*2 - 1, -(y*2 - 1), 0.5).unproject(camera);
-  return {p: camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), d), d};
+  const fit = va > sa ? innerHeight/camEl.videoHeight : innerWidth/camEl.videoWidth;
+  const d = Math.max(0.20, Math.min(0.70, 0.085 * fpx / Math.max(8, wPx*fit)));
+  return {x, y, d, raw:[cx, cy], va, sa};
+}
+// แปลงเป็นจุดในโลก โดยใช้มุมกล้องของเฟรมปัจจุบัน ไม่ใช่ของตอนที่ตรวจเจอ
+function palmWorld(){
+  if (!palm) return null;
+  const v = new THREE.Vector3(palm.x*2 - 1, -(palm.y*2 - 1), 0.5).unproject(camera);
+  return camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), palm.d);
 }
 
 async function handLoop(){
@@ -1436,12 +1460,16 @@ async function handLoop(){
           const cx = ids.reduce((a,i) => a + lm[i].x, 0)/ids.length;
           const cy = ids.reduce((a,i) => a + lm[i].y, 0)/ids.length;
           const wPx = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) * camEl.videoWidth;
-          palm = palmToWorld(cx, cy, wPx); palmSeen = performance.now();
+          palm = palmToScreen(cx, cy, wPx); palmSeen = performance.now();
+          handLine.textContent = 'มือ: เห็นแล้ว จอ ' + palm.x.toFixed(2) + ',' + palm.y.toFixed(2) +
+            ' ดิบ ' + palm.raw[0].toFixed(2) + ',' + palm.raw[1].toFixed(2) +
+            ' วิดีโอ ' + camEl.videoWidth + 'x' + camEl.videoHeight +
+            ' จอ ' + innerWidth + 'x' + innerHeight + ' ระยะ ' + palm.d.toFixed(2) + ' ม.';
         } else if (performance.now() - palmSeen > 350) palm = null;
       } catch(err){ handLine.textContent = 'ระบบมือสะดุด ' + (err.message||'').slice(0,60); }
       handBusy = false;
     }
-    await new Promise(r => setTimeout(r, 70));
+    await new Promise(r => setTimeout(r, 16));
   }
 }
 
@@ -1461,21 +1489,22 @@ const toScreen = v => {
   return {x:(q.x*0.5 + 0.5)*innerWidth, y:(-q.y*0.5 + 0.5)*innerHeight, on: q.z < 1};
 };
 function handTick(dt){
-  palmRing.visible = handOn && !!palm;
-  if (palm){ palmRing.position.copy(palm.p); palmRing.lookAt(camera.position);
-             palmRing.scale.setScalar(Math.max(0.5, palm.d*3.4)); }
+  const pw = palmWorld();
+  palmRing.visible = handOn && !!pw;
+  if (pw){ palmRing.position.copy(pw); palmRing.lookAt(camera.position);
+           palmRing.scale.setScalar(Math.max(0.35, palm.d*1.6)); }
   if (!handOn || !S.placed || S.held || L.job || !L.alive){ if (S.onHand) dropOffHand(false); return; }
   if (S.onHand){
-    if (!palm){ dropOffHand(false); return; }
-    const want = palm.p.clone().setY(palm.p.y + H*0.06);
+    if (!pw){ dropOffHand(false); return; }
+    const want = pw.clone().setY(pw.y + H*0.06);
     person.position.lerp(want, 1 - Math.pow(0.0004, dt));
     if (S.mode !== 'talk') S.mode = 'idle';
     return;
   }
-  if (!palm){ nearHand = 0; return; }
+  if (!pw){ nearHand = 0; return; }
   // วัดว่ามือกับตัวเขาอยู่ใกล้กันบนหน้าจอไหม เพราะสายตาคนตัดสินจากสิ่งที่เห็น ไม่ใช่ระยะจริง
   const a = toScreen(person.position.clone().setY(person.position.y + H*0.2));
-  const b = toScreen(palm.p);
+  const b = toScreen(pw);
   const px = Math.hypot(a.x - b.x, a.y - b.y);
   const reach = Math.max(110, Math.min(innerWidth, innerHeight)*0.33);
   if (a.on && b.on && px < reach && !L.asleep){
