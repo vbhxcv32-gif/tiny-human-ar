@@ -344,7 +344,8 @@ legR.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36,
 const WRAP = 0xf2ece2;
 const wrapArm = piece(new THREE.CylinderGeometry(H*0.046, H*0.046, H*0.11, 10), WRAP, 0, -H*0.17, 0);
 const wrapLeg = piece(new THREE.CylinderGeometry(H*0.056, H*0.056, H*0.10, 10), WRAP, 0, -H*0.26, 0);
-const wrapHead = piece(new THREE.TorusGeometry(H*0.129, H*0.014, 8, 20).rotateX(Math.PI/2), WRAP, 0, H*0.012, 0);
+const wrapHead = piece(new THREE.BoxGeometry(H*0.055, H*0.028, H*0.012), WRAP, -H*0.07, -H*0.028, H*0.105);
+wrapHead.rotation.set(0, -0.45, 0.35);   // พลาสเตอร์ปิดแผลที่แก้ม
 armL.add(wrapArm); legR.add(wrapLeg); head.add(wrapHead);
 
 person.visible = false;
