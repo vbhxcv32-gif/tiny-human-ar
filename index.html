@@ -719,6 +719,36 @@ document.getElementById('acts').onclick = e => {
   saveLife(); paintCare();
 };
 
+// ───────────────────────── สายตา ─────────────────────────
+// เขามองหน้าคุณจริง หันหัวตามกล้อง และเขินหลบสายตาเป็นระยะถ้ายังไม่ไว้ใจ
+const gaze = {shy: -3};
+function gazeAtYou(dt, strength){
+  const to = camera.position.clone().sub(person.position);
+  const flat = Math.max(0.02, Math.hypot(to.x, to.z));
+  let yaw = Math.atan2(to.x, to.z) - person.rotation.y;
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  const pitch = Math.atan2(to.y - (person.position.y + H*0.62), flat);
+
+  gaze.shy -= dt;
+  if (gaze.shy < -5 && Math.random() < dt*0.22 && L.trust < 0.65) gaze.shy = 1.2 + Math.random();
+  const shy = gaze.shy > 0;
+  const ty = shy ? -0.55*Math.sign(yaw || 1) : Math.max(-1, Math.min(1, yaw))*strength;
+  const tx = shy ? 0.3 : Math.max(-0.55, Math.min(0.45, -pitch))*strength;
+  const k = 1 - Math.pow(0.006, dt);
+  neck.rotation.y += (ty - neck.rotation.y)*k;
+  neck.rotation.x += (tx - neck.rotation.x)*k;
+  return yaw;
+}
+// ยืนหันหลังให้คุณนานๆ เขาจะหมุนตัวมาหา
+let faceT = 0;
+function faceYou(dt, yaw){
+  faceT = Math.abs(yaw) > 0.95 ? faceT + dt : 0;
+  if (faceT > 1.1){ S.turn = Math.atan2(camera.position.x - person.position.x,
+                                        camera.position.z - person.position.z); faceT = 0; }
+  const d = Math.atan2(Math.sin(S.turn - person.rotation.y), Math.cos(S.turn - person.rotation.y));
+  person.rotation.y += d * (1 - Math.pow(0.05, dt));
+}
+
 // ───────────────────────── ท่าทาง ─────────────────────────
 function pose(dt){
   S.t += dt;
@@ -761,22 +791,20 @@ function pose(dt){
     legL.rotation.x = legR.rotation.x = -1.5;
     armL.rotation.x = armR.rotation.x = 0;
     armL.rotation.z =  0.22; armR.rotation.z = -0.22;
-    neck.rotation.y = Math.sin(S.t*0.5)*0.4;
-    neck.rotation.x = 0;
+    gazeAtYou(dt, 0.85);
   } else if (S.mode === 'talk'){
-    neck.rotation.x = Math.sin(S.t*8)*0.12;
-    neck.rotation.y = Math.sin(S.t*2.3)*0.25;
     armL.rotation.z =  0.25 + Math.sin(S.t*6)*0.2;
     armR.rotation.z = -0.25 - Math.sin(S.t*6)*0.2;
     legL.rotation.x = legR.rotation.x = 0;
+    faceYou(dt, gazeAtYou(dt, 1));
+    neck.rotation.x += Math.sin(S.t*9)*0.05;        // พยักหน้าตอนพูด
     if (S.t > 4) { S.mode = 'idle'; S.t = 0; }
   } else {
-    // ยืนเฉยๆ มองซ้ายขวาเป็นครั้งคราว
+    // ยืนเฉยๆ แต่มองหน้าคุณ และหันตัวตามถ้าคุณเดินไปด้านหลัง
     legL.rotation.x = legR.rotation.x = 0;
     armL.rotation.x = armR.rotation.x = 0;
     armL.rotation.z =  0.12; armR.rotation.z = -0.12;
-    neck.rotation.y = Math.sin(S.t*0.6)*0.5 * (Math.sin(S.t*0.21)>0.3?1:0.1);
-    neck.rotation.x = 0;
+    faceYou(dt, gazeAtYou(dt, 1));
   }
 }
 
@@ -842,10 +870,11 @@ function update(dt, frame){
   if (!S.placed) return;
 
   if (S.held){
-    // ลอยอยู่ข้างหน้ากล้องตามระยะที่จับไว้
-    const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+    // ลอยอยู่ตรงจุดที่นิ้วจับไว้บนจอ ลากนิ้วย้ายตัวเขาได้
+    const v = new THREE.Vector3(S.holdX || 0, S.holdY || 0, 0.5).unproject(camera);
+    const dir = v.sub(camera.position).normalize();
     const want = camera.position.clone().addScaledVector(dir, S.holdDist);
-    person.position.lerp(want, 1 - Math.pow(0.001, dt));
+    person.position.lerp(want, 1 - Math.pow(0.0005, dt));
     person.lookAt(camera.position.x, person.position.y, camera.position.z);
   } else if (S.vel !== 0 || person.position.y > S.groundY + 0.0005){
     // ตกลงพื้น
@@ -978,7 +1007,16 @@ renderer.setAnimationLoop((time, frame) => {
 });
 
 // ───────────────────────── การแตะหน้าจอ ─────────────────────────
-function tap(){
+// ลากนิ้วตอนอุ้มอยู่ เพื่อย้ายตัวเขาไปมาบนจอ
+function dragHeld(ev){
+  if (!S.held || ev.buttons === 0 && ev.pointerType === 'mouse') return;
+  if (ev.pointerType !== 'mouse' || ev.buttons) {
+    S.holdX = (ev.clientX/innerWidth)*2 - 1;
+    S.holdY = -(ev.clientY/innerHeight)*2 + 1;
+  }
+}
+
+function tap(ev){
   if (L.job){ tell(JOBS[L.job.k].start + ' อย่าเพิ่งไปกวนเขา', 3.5); return; }
   if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
   if (!S.placed){
@@ -1000,21 +1038,29 @@ function tap(){
     else speak(needLine() || 'สวัสดีครับ');
     return;
   }
-  // แตะโดนตัวเขาไหม
-  const ray = new THREE.Raycaster();
-  ray.setFromCamera(new THREE.Vector2(0, 0), camera);
-  const near = ray.ray.distanceSqToPoint(
-    person.position.clone().setY(person.position.y + H*0.5));
+  // แตะโดนตัวเขาไหม วัดเป็นระยะบนหน้าจอจากจุดที่นิ้วแตะจริง ไม่ใช่กลางจอ
+  const chest = person.position.clone().setY(person.position.y + H*0.45);
+  const sp = chest.clone().project(camera);
+  const sx = (sp.x*0.5 + 0.5)*innerWidth, sy = (-sp.y*0.5 + 0.5)*innerHeight;
+  const tx = (ev && ev.clientX !== undefined) ? ev.clientX : innerWidth/2;
+  const ty = (ev && ev.clientY !== undefined) ? ev.clientY : innerHeight/2;
+  const onScreen = sp.z < 1;
+  const px = Math.hypot(sx - tx, sy - ty);
+  const reach = Math.max(70, Math.min(innerWidth, innerHeight)*0.22);
   if (S.held){
     S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
     tell('วืดดด', 1.5);
-  } else if (L.asleep && near < 0.03){
+  } else if (!onScreen){
+    tell('เขาอยู่นอกจอ กดปุ่ม วางใหม่ แล้ววางเขาใหม่ได้', 4);
+  } else if (L.asleep && px < reach*1.5){
     L.asleep = false; awakeFor = 120; S.mode = 'idle'; S.t = 0; saveLife();
     speak(L.rest < 0.4 ? 'อื้อ… ยังง่วงอยู่เลย' : 'ตื่นแล้วๆ');
-  } else if (near < 0.012){
+  } else if (px < reach){
     S.held = true; S.target = null; S.mode = 'fly'; S.t = 0;
-    S.holdDist = camera.position.distanceTo(person.position);
-    speak('หวาาา บินได้');
+    S.holdDist = Math.max(0.18, camera.position.distanceTo(person.position));
+    S.holdX = (tx/innerWidth)*2 - 1; S.holdY = -(ty/innerHeight)*2 + 1;
+    L.rough = Math.max(L.rough, 0.15);
+    speak(L.trust > 0.6 ? 'หวาาา บินได้' : 'เอ๊ะ จะทำอะไร');
   }
 }
 
@@ -1187,6 +1233,7 @@ plainBtn.addEventListener('click', async () => {
   hint.textContent = 'แตะหน้าจอเพื่อวางเขาตรงหน้า';
   camera.position.set(0, 0, 0);
   renderer.domElement.addEventListener('click', tap);
+  renderer.domElement.addEventListener('pointermove', dragHeld);
   log('โหมดกล้องธรรมดาเริ่มแล้ว');
 });
 
@@ -1570,13 +1617,14 @@ function startPeek(){
   const cv = renderer.domElement;
   cv.addEventListener('pointerdown', e => { orbit.down = true; orbit.x = e.clientX; orbit.y = e.clientY; orbit.moved = 0; });
   cv.addEventListener('pointermove', e => {
+    if (S.held){ dragHeld(e); return; }
     if (!orbit.down) return;
     orbit.a -= (e.clientX - orbit.x)*0.008; orbit.b += (e.clientY - orbit.y)*0.005;
     orbit.b = Math.max(-0.5, Math.min(1.1, orbit.b));
     orbit.moved += Math.abs(e.clientX - orbit.x) + Math.abs(e.clientY - orbit.y);
     orbit.x = e.clientX; orbit.y = e.clientY;
   });
-  cv.addEventListener('pointerup', () => { if (orbit.down && orbit.moved < 6) tap(); orbit.down = false; });
+  cv.addEventListener('pointerup', e => { if (orbit.down && orbit.moved < 6) tap(e); orbit.down = false; });
   tell('นี่คือตัวเขา ลากเพื่อหมุนดู', 5);
 }
 function aimPeek(){
