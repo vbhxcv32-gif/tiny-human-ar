@@ -105,7 +105,8 @@
     <li>เล็งกล้องไปที่พื้นราบจนเห็นวงกลม แล้วแตะเพื่อวางตัว</li>
     <li>แตะที่ตัวเขาเพื่ออุ้มขึ้น แตะอีกครั้งเพื่อปล่อย</li>
     <li>ปุ่มขนมจะวางของกินตรงวงกลม เขาจะเดินไปหาเอง</li>
-    <li>ปุ่มไมค์ให้พูดคุยด้วยเสียง</li>
+    <li>ลากนิ้วไปมาบนหัวเขาเพื่อลูบหัว</li>
+    <li>ปุ่มพูดคุยสั่งท่าได้ เช่น นั่งสิ กระโดดสิ โบกมือหน่อย หมุนตัว ยืดเส้น นอน ยืน</li>
   </ul>
   <button id="go" disabled>กำลังตรวจสอบเครื่อง…</button>
   <button id="plain">ใช้กล้องธรรมดาแทน</button>
@@ -372,7 +373,7 @@ snack.castShadow = true; snack.visible = false;
 scene.add(snack);
 
 // ───────────────────────── สถานะ ─────────────────────────
-const S = {placed:false, mode:'idle', t:0, held:false, onHand:false, holdDist:0.35,
+const S = {placed:false, mode:'idle', t:0, held:false, onHand:false, holdDist:0.35, drop:0.35, pet:0,
            groundY:0, vel:0, target:null, chew:0, speakT:0, turn:0};
 const say = document.getElementById('say'), hint = document.getElementById('hint');
 const occBtn = document.getElementById('occ');
@@ -421,6 +422,53 @@ async function greet(){
                                     'เมื่อกี้มองหาคุณอยู่']);
   }
   speak(line);
+}
+
+// บอกให้เขาทำท่าได้ด้วยเสียง ถ้ายังไม่ไว้ใจเขามีสิทธิ์ปฏิเสธ
+const POSES = [
+  [/นั่ง/, 'sit', ['นั่งก็ได้', 'โอเค นั่ง']],
+  [/ยืน|ลุก/, 'idle', ['ยืนแล้ว', 'ลุกแล้วๆ']],
+  [/นอน(?!หลับ)|เอนหลัง/, 'lie', ['ง่วงพอดีเลย', 'นอนก็ได้']],
+  [/โบกมือ|ทักทาย|ไฮ|หวัดดี/, 'wave', ['หวัดดีครับ', 'ไฮ']],
+  [/กระโดด|โดด/, 'jump', ['ดูนี่', 'เย้']],
+  [/หมุน/, 'spin', ['โอ๊ย เวียนหัว', 'หมุนแล้วนะ']],
+  [/ยืดเส้น|ยืดตัว|บิดขี้เกียจ/, 'stretch', ['อือออ สบาย', 'เมื่อยพอดี']]
+];
+function tryPose(text){
+  if (!L.alive || L.job || S.held) return false;
+  for (const [re, mode, says] of POSES){
+    if (!re.test(text || '')) continue;
+    if (L.trust < 0.3 && Math.random() < 0.55){ speak(pick(['ไม่เอา', 'ไม่อยากทำ', 'ทำไมต้องทำด้วย'])); return true; }
+    if (L.asleep){ speak('ง่วงอยู่นะ'); return true; }
+    S.mode = mode; S.t = 0; S.target = null;
+    L.bond = clamp01(L.bond + 0.015); saveLife();
+    speak(pick(says));
+    return true;
+  }
+  return false;
+}
+
+// ลูบหัว ลากนิ้วไปมาบนหัวเขา
+let petLast = null, petJust = 0;
+function petMove(ev){
+  if (S.held || L.job || !S.placed || !L.alive || L.asleep) return;
+  const head = toScreen(person.position.clone().setY(person.position.y + H*0.92));
+  if (!head.on){ petLast = null; return; }
+  const r = Math.max(60, Math.min(innerWidth, innerHeight)*0.15);
+  if (Math.hypot(ev.clientX - head.x, ev.clientY - head.y) > r){ petLast = null; return; }
+  if (petLast) S.pet += Math.min(40, Math.hypot(ev.clientX - petLast.x, ev.clientY - petLast.y));
+  petLast = {x: ev.clientX, y: ev.clientY};
+  if (S.pet > 150){
+    S.pet = 0; petJust = Date.now();
+    if (L.trust < 0.25){
+      L.trust = clamp01(L.trust - 0.02); saveLife();
+      speak(pick(['อย่าเพิ่งจับหัวสิ', 'ยังไม่สนิทกันนะ']));
+    } else {
+      S.mode = 'pet'; S.t = 0;
+      L.bond = clamp01(L.bond + 0.035); L.trust = clamp01(L.trust + 0.02); saveLife();
+      speak(pick(['อื้อออ', 'ชอบจัง', 'อย่าหยุดนะ', 'เอ๊ะ… เขินอะ', 'สบายจัง']));
+    }
+  }
 }
 
 function speak(txt){
@@ -680,7 +728,7 @@ function lifeTick(dt){
   if (L.asleep){ if (!nightNow() && L.rest > 0.95) { L.asleep = false; tell('อรุณสวัสดิ์ครับ', 3); } }
   else if (awakeFor <= 0 && nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
   if (S.placed && !S.held) hint.textContent = L.asleep ? 'เขาหลับอยู่ แตะที่ตัวเขาเพื่อปลุก'
-                                                       : 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
+                                                       : 'แตะเพื่ออุ้ม · ลากนิ้วบนหัวเพื่อลูบ · พูดสั่งท่าได้';
 
   if (!L.alive && L.gone && Date.now() - L.gone < 2000) {
     hint.textContent = 'เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่';
@@ -830,6 +878,46 @@ function pose(dt){
     armL.rotation.x = armR.rotation.x = 0;
     armL.rotation.z =  0.22; armR.rotation.z = -0.22;
     gazeAtYou(dt, 0.85);
+  } else if (S.mode === 'wave'){
+    armR.rotation.z = -2.1 + Math.sin(S.t*11)*0.35; armR.rotation.x = 0;
+    armL.rotation.z = 0.12; armL.rotation.x = 0;
+    legL.rotation.x = legR.rotation.x = 0;
+    gazeAtYou(dt, 1);
+    if (S.t > 3) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'stretch'){
+    const a = Math.min(1, S.t*1.6);
+    armL.rotation.z = 0.12 + a*2.0; armR.rotation.z = -0.12 - a*2.0;
+    armL.rotation.x = armR.rotation.x = 0;
+    legL.rotation.x = legR.rotation.x = 0;
+    neck.rotation.x = -0.28*a; neck.rotation.y = 0;
+    if (S.t > 2.6) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'lie'){
+    hip.rotation.x = -1.52; hip.position.y = H*0.085 + Math.sin(S.t*1.1)*0.004;
+    legL.rotation.x = legR.rotation.x = 0.12;
+    armL.rotation.x = armR.rotation.x = 0.25;
+    armL.rotation.z = 0.5; armR.rotation.z = -0.5;
+    neck.rotation.x = 0.5; neck.rotation.y = 0.2;
+  } else if (S.mode === 'jump'){
+    const ph = Math.abs(Math.sin(S.t*3.4));
+    hip.position.y = H*0.46 + ph*H*0.24;
+    legL.rotation.x = legR.rotation.x = -ph*0.75;
+    armL.rotation.z = 0.12 + ph*1.7; armR.rotation.z = -0.12 - ph*1.7;
+    armL.rotation.x = armR.rotation.x = 0;
+    gazeAtYou(dt, 1);
+    if (S.t > 2.2) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'spin'){
+    person.rotation.y += dt*7;
+    legL.rotation.x = legR.rotation.x = 0;
+    armL.rotation.z = 1.0; armR.rotation.z = -1.0;
+    if (S.t > 1.5) { S.mode = 'idle'; S.t = 0; S.turn = person.rotation.y; }
+  } else if (S.mode === 'pet'){
+    // โดนลูบหัว ก้มหน้าหลับตา เอียงคอรับ
+    neck.rotation.x = 0.3 + Math.sin(S.t*6)*0.07;
+    neck.rotation.y = Math.sin(S.t*2.5)*0.2;
+    armL.rotation.z = 0.2; armR.rotation.z = -0.2;
+    armL.rotation.x = armR.rotation.x = 0;
+    legL.rotation.x = legR.rotation.x = 0;
+    if (S.t > 2.6) { S.mode = 'idle'; S.t = 0; }
   } else if (S.mode === 'talk'){
     armL.rotation.z =  0.25 + Math.sin(S.t*6)*0.2;
     armR.rotation.z = -0.25 - Math.sin(S.t*6)*0.2;
@@ -1062,6 +1150,7 @@ function dragHeld(ev){
 }
 
 function tap(ev){
+  if (Date.now() - petJust < 500) return;      // เพิ่งลูบหัวไป ไม่ใช่ตั้งใจอุ้ม
   if (L.job){ tell(JOBS[L.job.k].start + ' อย่าเพิ่งไปกวนเขา', 3.5); return; }
   if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
   if (!S.placed){
@@ -1069,9 +1158,21 @@ function tap(ev){
     let p;
     if (reticle.visible) p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
     else if (!hitTestSource){
-      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      dir.y = 0; dir.normalize();
-      p = camera.position.clone().addScaledVector(dir, 0.5).setY(camera.position.y - 0.3);
+      // ยิงรังสีจากจุดที่นิ้วแตะ ลงไปชนระนาบพื้นสมมุติใต้มือถือ
+      // แตะไกลๆ เขาไปอยู่ไกล แตะใกล้ๆ เขามาอยู่ใกล้ ไม่ลอยกลางอากาศเหมือนเดิม
+      const nx = ev && ev.clientX !== undefined ? (ev.clientX/innerWidth)*2 - 1 : 0;
+      const ny = ev && ev.clientY !== undefined ? -(ev.clientY/innerHeight)*2 + 1 : -0.25;
+      const v = new THREE.Vector3(nx, ny, 0.5).unproject(camera);
+      const dir = v.sub(camera.position).normalize();
+      const planeY = camera.position.y - (S.drop || 0.35);
+      if (dir.y < -0.03){
+        const t = Math.max(0.2, Math.min(2.2, (planeY - camera.position.y)/dir.y));
+        p = camera.position.clone().addScaledVector(dir, t);
+      } else {
+        const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+        f.y = 0; f.normalize();
+        p = camera.position.clone().addScaledVector(f, 0.5).setY(planeY);
+      }
     } else return;
     person.position.copy(p); S.groundY = p.y; S.placed = true;
     person.visible = true; shadowPlane.visible = true;
@@ -1156,6 +1257,7 @@ micBtn.onclick = e => {
   rec.onresult = async ev => {
     const text = ev.results[0][0].transcript;
     tell('คุณ: ' + text, 2.5);
+    if (tryPose(text)) return;
     speak(await brain(text));
   };
   rec.onerror = () => tell('ไม่ได้ยินเลย', 2);
@@ -1275,7 +1377,8 @@ plainBtn.addEventListener('click', async () => {
   hint.textContent = 'แตะหน้าจอเพื่อวางเขาตรงหน้า';
   camera.position.set(0, 0, 0);
   renderer.domElement.addEventListener('click', tap);
-  renderer.domElement.addEventListener('pointermove', dragHeld);
+  renderer.domElement.addEventListener('pointermove', e => { dragHeld(e); if (!S.held) petMove(e); });
+  renderer.domElement.addEventListener('pointerup', () => { petLast = null; });
   log('โหมดกล้องธรรมดาเริ่มแล้ว');
 });
 
@@ -1773,6 +1876,7 @@ function startPeek(){
   cv.addEventListener('pointercancel', () => { orbit.down = false; });
   cv.addEventListener('pointermove', e => {
     if (S.held){ dragHeld(e); return; }
+    if (orbit.down && orbit.moved < 10) petMove(e);
     if (!orbit.down) return;
     orbit.a -= (e.clientX - orbit.x)*0.008; orbit.b += (e.clientY - orbit.y)*0.005;
     orbit.b = Math.max(-0.5, Math.min(1.1, orbit.b));
