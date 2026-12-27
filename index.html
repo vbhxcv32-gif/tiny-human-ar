@@ -8,7 +8,8 @@
   :root{--ink:#f4ece2;--bg:#15110d;--accent:#e2a06a}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--ink);
-       font-family:"Noto Sans Thai",system-ui,sans-serif;overflow:hidden}
+       font-family:"Noto Sans Thai",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+  body>canvas{touch-action:none}
 
   /* ---- หน้าเริ่มต้น (นอกโหมด AR) ---- */
   #intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;
@@ -76,7 +77,7 @@
   #acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
   #acts button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
                 background:#3a332c;color:var(--ink)}
-  #eyeLine,#brainLine,#glbLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
+  #eyeLine,#brainLine,#glbLine,#handLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
   #holo{position:fixed;inset:0;background:#000;z-index:60;display:none}
   #holo.on{display:block}
   #holoBar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
@@ -129,6 +130,7 @@
     <div class="need hide"><span>สุขภาพ</span><div class="b"><i id="n-health"></i></div></div>
     <div id="acts">
       <button data-act="eyes">เปิดตาจริง</button>
+      <button data-act="hand">เปิดตรวจจับมือ</button>
       <button data-act="sit">นั่งบนหนังสือ</button>
       <button data-act="buy">ซื้อเสื้อใหม่</button>
       <button data-act="send">ย้ายไปเครื่องอื่น</button>
@@ -139,6 +141,7 @@
       <button id="keySave">บันทึก</button></div>
     <div class="row"><input id="modelIn" placeholder="ชื่อโมเดล">
       <button id="keyTest">ทดสอบ</button></div>
+    <div id="handLine">มือ: ยังไม่ได้เปิด</div>
     <div id="brainLine">สมอง: ยังไม่ได้ต่อ พูดได้แค่ประโยคสำเร็จรูป</div>
     <div class="row"><input id="glbIn" placeholder="ลิงก์ไฟล์โมเดล .glb" autocomplete="off">
       <button id="glbSet">ใส่ร่าง</button></div>
@@ -361,7 +364,7 @@ snack.castShadow = true; snack.visible = false;
 scene.add(snack);
 
 // ───────────────────────── สถานะ ─────────────────────────
-const S = {placed:false, mode:'idle', t:0, held:false, holdDist:0.35,
+const S = {placed:false, mode:'idle', t:0, held:false, onHand:false, holdDist:0.35,
            groundY:0, vel:0, target:null, chew:0, speakT:0, turn:0};
 const say = document.getElementById('say'), hint = document.getElementById('hint');
 const occBtn = document.getElementById('occ');
@@ -695,6 +698,7 @@ document.getElementById('acts').onclick = e => {
     }
   }
   if (act === 'eyes'){ toggleEyes(); return; }
+  if (act === 'hand'){ toggleHands(); return; }
   if (act === 'send'){ sendAway(); return; }
   if (act === 'sit'){ sitOnBook(); return; }
   if (act === 'buy'){ buyShirt(); return; }
@@ -870,7 +874,10 @@ function update(dt, frame){
 
   if (!S.placed) return;
 
-  if (S.held){
+  handTick(dt);
+  if (S.onHand){
+    // ยืนอยู่บนฝ่ามือ handTick จัดตำแหน่งให้แล้ว
+  } else if (S.held){
     // ลอยอยู่ตรงจุดที่นิ้วจับไว้บนจอ ลากนิ้วย้ายตัวเขาได้
     const v = new THREE.Vector3(S.holdX || 0, S.holdY || 0, 0.5).unproject(camera);
     const dir = v.sub(camera.position).normalize();
@@ -883,7 +890,11 @@ function update(dt, frame){
     person.position.y += S.vel*dt;
     if (person.position.y <= S.groundY){
       person.position.y = S.groundY;
-      if (S.vel < -0.9) speak('โอ๊ย ตกแรงไปนิดนึง');
+      if (S.vel < -1.6){
+        L.health = clamp01(L.health - 0.10); L.trust = clamp01(L.trust - 0.10);
+        L.bond = clamp01(L.bond - 0.06); L.rough = 1; saveLife();
+        speak('โอ๊ยยย เจ็บมากเลย');
+      } else if (S.vel < -0.9) speak('โอ๊ย ตกแรงไปนิดนึง');
       S.vel = 0;
     }
   } else if (S.target){
@@ -1237,6 +1248,102 @@ plainBtn.addEventListener('click', async () => {
   renderer.domElement.addEventListener('pointermove', dragHeld);
   log('โหมดกล้องธรรมดาเริ่มแล้ว');
 });
+
+// ═════════════════ ตรวจจับมือจริง ═════════════════
+// ยื่นมือเข้าไปในกล้อง เขาจะปีนขึ้นมายืนบนฝ่ามือ เอามือออกเขาตกพื้นแล้วเจ็บจริง
+const handLine = document.getElementById('handLine');
+let handOn = false, hands = null, handBusy = false, loadingHands = false;
+let palm = null, palmSeen = 0, nearHand = 0;
+
+async function toggleHands(){
+  if (handOn){ handOn = false; palm = null; dropOffHand(true);
+               handLine.textContent = 'มือ: ปิดอยู่'; return; }
+  if (!plainMode){ handLine.textContent = 'ต้องเปิดกล้องธรรมดาก่อน'; return; }
+  if (loadingHands) return;
+  if (!hands){
+    loadingHands = true;
+    handLine.textContent = 'กำลังโหลดระบบมือ ครั้งแรกใช้เน็ตประมาณ 10 MB…';
+    try {
+      const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
+      const files = await V.FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm');
+      hands = await V.HandLandmarker.createFromOptions(files, {
+        baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
+        runningMode:'VIDEO', numHands:1});
+    } catch(err){
+      loadingHands = false;
+      handLine.textContent = 'โหลดระบบมือไม่สำเร็จ ' + (err.message || '').slice(0, 90); return;
+    }
+    loadingHands = false;
+  }
+  handOn = true; handLine.textContent = 'มือ: เปิดแล้ว ยื่นฝ่ามือเข้าหน้ากล้องได้เลย';
+  handLoop();
+}
+
+// แปลงจุดบนภาพกล้องเป็นจุดในโลกสามมิติ โดยเดาระยะจากขนาดฝ่ามือจริงราว 8.5 ซม.
+function palmToWorld(cx, cy, wPx){
+  const va = camEl.videoWidth / camEl.videoHeight, sa = innerWidth / innerHeight;
+  let x = cx, y = cy;
+  if (va > sa) x = (cx - 0.5)*(va/sa) + 0.5; else y = (cy - 0.5)*(sa/va) + 0.5;
+  const fpx = (innerHeight/2) / Math.tan(camera.fov*Math.PI/360);
+  const d = Math.max(0.12, Math.min(0.75, 0.085 * fpx / Math.max(8, wPx)));
+  const v = new THREE.Vector3(x*2 - 1, -(y*2 - 1), 0.5).unproject(camera);
+  return {p: camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), d), d};
+}
+
+async function handLoop(){
+  while (handOn){
+    if (!handBusy && camEl.videoWidth){
+      handBusy = true;
+      try {
+        const r = hands.detectForVideo(camEl, performance.now());
+        const lm = r.landmarks && r.landmarks[0];
+        if (lm){
+          const ids = [0, 5, 9, 13, 17];
+          const cx = ids.reduce((a,i) => a + lm[i].x, 0)/ids.length;
+          const cy = ids.reduce((a,i) => a + lm[i].y, 0)/ids.length;
+          const wPx = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) * camEl.videoWidth;
+          palm = palmToWorld(cx, cy, wPx); palmSeen = performance.now();
+        } else if (performance.now() - palmSeen > 350) palm = null;
+      } catch(err){ handLine.textContent = 'ระบบมือสะดุด ' + (err.message||'').slice(0,60); }
+      handBusy = false;
+    }
+    await new Promise(r => setTimeout(r, 70));
+  }
+}
+
+function dropOffHand(quiet){
+  if (!S.onHand) return;
+  S.onHand = false; S.vel = 0; nearHand = 0;
+  if (!quiet){
+    const up = Math.max(0, person.position.y - S.groundY);
+    if (up > 0.10) speak('อ๊ากก ทำไมปล่อยยย');
+    else tell('อุ๊ย', 2);
+  }
+}
+
+// เรียกทุกเฟรม ตัดสินว่าเขาควรขึ้นมือ อยู่บนมือ หรือร่วงลง
+function handTick(dt){
+  if (!handOn || !S.placed || S.held || L.job || !L.alive){ if (S.onHand) dropOffHand(false); return; }
+  if (S.onHand){
+    if (!palm){ dropOffHand(false); return; }
+    const want = palm.p.clone().setY(palm.p.y + H*0.06);
+    person.position.lerp(want, 1 - Math.pow(0.0004, dt));
+    if (S.mode !== 'talk') S.mode = 'idle';
+    return;
+  }
+  if (!palm){ nearHand = 0; return; }
+  // ฝ่ามืออยู่ใกล้เขาพอและนิ่งพอ เขาจะก้าวขึ้นมาเอง
+  const d = palm.p.distanceTo(person.position);
+  if (d < 0.14 && !L.asleep){
+    nearHand += dt;
+    if (nearHand > 0.7){
+      S.onHand = true; S.target = null; S.vel = 0;
+      speak(L.trust > 0.5 ? 'ขอขึ้นไปนั่งด้วยคนนะ' : 'จะ… จะให้ขึ้นเหรอ');
+      L.bond = clamp01(L.bond + 0.03); L.trust = clamp01(L.trust + 0.02); saveLife();
+    }
+  } else nearHand = Math.max(0, nearHand - dt);
+}
 
 // ═════════════════ ใส่ร่างจริงจากไฟล์ .glb ═════════════════
 // พอมีโมเดลสวยๆ แล้ว ให้ใส่ลิงก์ไฟล์ ตัวทรงกลมจะถูกซ่อน แล้วใช้ร่างนั้นแทน
@@ -1616,7 +1723,12 @@ function startPeek(){
   person.visible = true; shadowPlane.visible = true;
   hint.textContent = 'ลากเพื่อหมุนดูรอบตัว แตะที่ตัวเขาเพื่ออุ้ม';
   const cv = renderer.domElement;
-  cv.addEventListener('pointerdown', e => { orbit.down = true; orbit.x = e.clientX; orbit.y = e.clientY; orbit.moved = 0; });
+  cv.style.touchAction = 'none';
+  cv.addEventListener('pointerdown', e => {
+    orbit.down = true; orbit.x = e.clientX; orbit.y = e.clientY; orbit.moved = 0;
+    try { cv.setPointerCapture(e.pointerId); } catch(err){}
+  });
+  cv.addEventListener('pointercancel', () => { orbit.down = false; });
   cv.addEventListener('pointermove', e => {
     if (S.held){ dragHeld(e); return; }
     if (!orbit.down) return;
