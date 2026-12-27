@@ -264,6 +264,14 @@ const blob = new THREE.Mesh(
 blob.renderOrder = -1; blob.visible = false;
 scene.add(blob);
 
+const palmRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.030, 0.038, 32),
+  new THREE.MeshBasicMaterial({color:0x7fd4ff, transparent:true, opacity:0.75,
+                               side:THREE.DoubleSide, depthTest:false})
+);
+palmRing.renderOrder = 9; palmRing.visible = false;
+scene.add(palmRing);
+
 // ───────────────────────── วงเล็งจากการตรวจจับพื้น ─────────────────────────
 const reticle = new THREE.Mesh(
   new THREE.RingGeometry(0.045, 0.055, 32).rotateX(-Math.PI/2),
@@ -392,6 +400,29 @@ async function brain(text){
   if (/สวัสดี|หวัดดี|ดี/.test(t)) return 'สวัสดีครับ ตัวใหญ่จังเลย';
   return 'ได้ยินแล้วครับ ว่า ' + (text || 'อะไรนะ');
 }
+// เลือกคำพูดโดยเลี่ยงอันที่เพิ่งพูดไป จะได้ไม่ซ้ำซากทุกครั้งที่เปิด
+let lastSaid = '';
+function pick(list){
+  const left = list.filter(t => t !== lastSaid);
+  const t = (left.length ? left : list)[Math.floor(Math.random()*(left.length || list.length))];
+  lastSaid = t; return t;
+}
+async function greet(){
+  const first = L.days === 0 && L.cares === 0 && L.meals === 0;
+  let line = await think(first ? '(เจ้าของเพิ่งพาคุณออกมาจากกล่องเป็นครั้งแรก พูดประโยคแรกของคุณ)'
+                               : '(เจ้าของเพิ่งเปิดมาเจอคุณอีกครั้ง ทักเขาสั้นๆ แบบไม่ซ้ำเดิม)');
+  if (!line){
+    if (first) line = pick(['ที่นี่… บ้านคุณเหรอ', 'ยังไม่ค่อยมีแรงเลย', 'ขอบคุณนะ ที่พาผมออกมา',
+                            'เจ็บไปหมดเลย แต่ก็ดีกว่าอยู่ในนั้น']);
+    else if (away > 20) line = pick([(L.name || 'ผม') + 'คิดถึงนะ', 'หายไปนานมากเลย',
+                                     'นึกว่าจะไม่กลับมาแล้ว']);
+    else if (away > 3) line = pick(['กลับมาแล้วเหรอ', 'ไปไหนมา', 'รออยู่ตั้งนาน']);
+    else line = needLine() || pick(['อ้าว มาแล้ว', 'หวัดดี', 'ว่าไง', 'นั่งอยู่เฉยๆ พอดีเลย',
+                                    'เมื่อกี้มองหาคุณอยู่']);
+  }
+  speak(line);
+}
+
 function speak(txt){
   tell(txt, 4);
   try {
@@ -583,6 +614,8 @@ function needLine(){
   if (L.food  < 0.3)  return 'ท้องร้องแล้วนะ';
   if (L.clean < 0.3)  return 'อยากอาบน้ำจัง';
   if (L.bond  < 0.25) return 'หายไปนานเลยนะ คิดถึง';
+  if (!L.name && L.trust > 0.4 && Math.random() < 0.35)
+    return 'ผมยังไม่มีชื่อเลยนะ คุณอยากเรียกผมว่าอะไร';
   if (moodNow() > 0.8 && Math.random() < 0.5) return 'วันนี้สบายจังเลย';
   return null;
 }
@@ -1044,10 +1077,7 @@ function tap(ev){
     person.visible = true; shadowPlane.visible = true;
     hint.textContent = 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
     if (!L.alive) tell('เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่', 8);
-    else if (!L.name) speak('สวัสดีครับ ตั้งชื่อให้ผมหน่อยสิ');
-    else if (away > 20) speak(L.name + 'คิดถึงนะ หายไปตั้ง ' + Math.round(away/24) + ' วัน');
-    else if (away > 3) speak('กลับมาแล้ว หายไปตั้ง ' + Math.round(away) + ' ชั่วโมง');
-    else speak(needLine() || 'สวัสดีครับ');
+    else greet();
     return;
   }
   // แตะโดนตัวเขาไหม วัดเป็นระยะบนหน้าจอจากจุดที่นิ้วแตะจริง ไม่ใช่กลางจอ
@@ -1286,7 +1316,7 @@ function palmToWorld(cx, cy, wPx){
   let x = cx, y = cy;
   if (va > sa) x = (cx - 0.5)*(va/sa) + 0.5; else y = (cy - 0.5)*(sa/va) + 0.5;
   const fpx = (innerHeight/2) / Math.tan(camera.fov*Math.PI/360);
-  const d = Math.max(0.12, Math.min(0.75, 0.085 * fpx / Math.max(8, wPx)));
+  const d = Math.max(0.20, Math.min(0.70, 0.085 * fpx / Math.max(8, wPx)));
   const v = new THREE.Vector3(x*2 - 1, -(y*2 - 1), 0.5).unproject(camera);
   return {p: camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), d), d};
 }
@@ -1323,7 +1353,14 @@ function dropOffHand(quiet){
 }
 
 // เรียกทุกเฟรม ตัดสินว่าเขาควรขึ้นมือ อยู่บนมือ หรือร่วงลง
+const toScreen = v => {
+  const q = v.clone().project(camera);
+  return {x:(q.x*0.5 + 0.5)*innerWidth, y:(-q.y*0.5 + 0.5)*innerHeight, on: q.z < 1};
+};
 function handTick(dt){
+  palmRing.visible = handOn && !!palm;
+  if (palm){ palmRing.position.copy(palm.p); palmRing.lookAt(camera.position);
+             palmRing.scale.setScalar(Math.max(0.5, palm.d*3.4)); }
   if (!handOn || !S.placed || S.held || L.job || !L.alive){ if (S.onHand) dropOffHand(false); return; }
   if (S.onHand){
     if (!palm){ dropOffHand(false); return; }
@@ -1333,12 +1370,17 @@ function handTick(dt){
     return;
   }
   if (!palm){ nearHand = 0; return; }
-  // ฝ่ามืออยู่ใกล้เขาพอและนิ่งพอ เขาจะก้าวขึ้นมาเอง
-  const d = palm.p.distanceTo(person.position);
-  if (d < 0.14 && !L.asleep){
+  // วัดว่ามือกับตัวเขาอยู่ใกล้กันบนหน้าจอไหม เพราะสายตาคนตัดสินจากสิ่งที่เห็น ไม่ใช่ระยะจริง
+  const a = toScreen(person.position.clone().setY(person.position.y + H*0.2));
+  const b = toScreen(palm.p);
+  const px = Math.hypot(a.x - b.x, a.y - b.y);
+  const reach = Math.max(110, Math.min(innerWidth, innerHeight)*0.33);
+  if (a.on && b.on && px < reach && !L.asleep){
     nearHand += dt;
-    if (nearHand > 0.7){
+    hint.textContent = 'เห็นมือแล้ว ถือนิ่งๆ อีกนิด…';
+    if (nearHand > 0.6){
       S.onHand = true; S.target = null; S.vel = 0;
+      hint.textContent = 'เขาอยู่บนมือคุณแล้ว เอามือออกเขาจะตก';
       speak(L.trust > 0.5 ? 'ขอขึ้นไปนั่งด้วยคนนะ' : 'จะ… จะให้ขึ้นเหรอ');
       L.bond = clamp01(L.bond + 0.03); L.trust = clamp01(L.trust + 0.02); saveLife();
     }
