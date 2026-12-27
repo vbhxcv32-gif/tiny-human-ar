@@ -40,6 +40,31 @@
          background:var(--accent);color:#1a1209;font-weight:600}
   #plain.on{display:block}
   #log{font-size:.78rem;color:#9b8c7c;white-space:pre-wrap;word-break:break-word}
+
+  /* ---- แผงดูแล ---- */
+  #care{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
+        background:rgba(18,13,9,.9);border-radius:16px;padding:14px;display:none;pointer-events:auto;
+        backdrop-filter:blur(10px)}
+  #care.on{display:block}
+  #care h2{margin:0 0 10px;font-size:.95rem;font-weight:600}
+  .need{display:grid;grid-template-columns:3.8rem 1fr;align-items:center;gap:8px;margin:5px 0;font-size:.78rem}
+  .need .b{height:6px;background:#3a332c;border-radius:99px;overflow:hidden}
+  .need .b i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+  .need .b i.low{background:#d2694e}
+  #acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+  #acts button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
+                background:#3a332c;color:var(--ink)}
+  #eyeLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
+  #holo{position:fixed;inset:0;background:#000;z-index:60;display:none}
+  #holo.on{display:block}
+  #holoBar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+           z-index:61;display:none;justify-content:center;gap:8px}
+  #holoBar.on{display:flex}
+  #holoBar button{font:inherit;font-size:.85rem;padding:10px 15px;border:0;border-radius:999px;
+                  background:rgba(40,34,28,.85);color:var(--ink)}
+  #nameRow{display:flex;gap:7px;margin-top:10px}
+  #nameRow input{flex:1;min-width:0;font:inherit;font-size:.85rem;padding:9px;border:0;
+                 border-radius:10px;background:#2a241e;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -64,7 +89,42 @@
 <div id="overlay">
   <div id="hint">ส่ายกล้องช้าๆ ให้มองเห็นพื้น</div>
   <div id="say"></div>
+  <div id="care">
+    <h2 id="careName">มนุษย์จิ๋ว</h2>
+    <div class="need"><span>อิ่ม</span><div class="b"><i id="n-food"></i></div></div>
+    <div class="need"><span>พักผ่อน</span><div class="b"><i id="n-rest"></i></div></div>
+    <div class="need"><span>สะอาด</span><div class="b"><i id="n-clean"></i></div></div>
+    <div class="need"><span>ห้องน้ำ</span><div class="b"><i id="n-loo"></i></div></div>
+    <div class="need"><span>อารมณ์</span><div class="b"><i id="n-mood"></i></div></div>
+    <div class="need"><span>ผูกพัน</span><div class="b"><i id="n-bond"></i></div></div>
+    <div class="need"><span>สุขภาพ</span><div class="b"><i id="n-health"></i></div></div>
+    <div id="acts">
+      <button data-act="bath">อาบน้ำ</button>
+      <button data-act="loo">พาเข้าห้องน้ำ</button>
+      <button data-act="sleep">พาเข้านอน</button>
+      <button data-act="dress">เปลี่ยนเสื้อ</button>
+      <button data-act="play">เล่นด้วย</button>
+      <button data-act="eyes">เปิดตาจริง</button>
+      <button data-act="sit">นั่งบนหนังสือ</button>
+      <button data-act="buy">ซื้อเสื้อใหม่</button>
+      <button data-act="send">ย้ายไปเครื่องอื่น</button>
+      <button data-act="holo">โหมดพีระมิด</button>
+    </div>
+    <div id="eyeLine">ตาจริงยังไม่เปิด</div>
+    <div id="nameRow">
+      <input id="nameIn" placeholder="ตั้งชื่อให้เขา" maxlength="20">
+      <button data-act="name">ตั้งชื่อ</button>
+    </div>
+  </div>
+  <canvas id="holo"></canvas>
+  <div id="holoBar">
+    <button id="hFlip">สลับหัวท้าย</button>
+    <button id="hBig">ขยาย</button>
+    <button id="hSmall">ย่อ</button>
+    <button id="hOut">ออก</button>
+  </div>
   <div id="bar">
+    <button id="careBtn">ดูแล</button>
     <button id="snack">ให้ขนม</button>
     <button id="mic">พูดคุย</button>
     <button id="occ">การบัง: รอ</button>
@@ -251,9 +311,15 @@ function tell(txt, secs=3.5){ say.textContent = txt; S.speakT = secs; }
 //   return (await r.json()).reply;
 async function brain(text){
   const t = (text || '').toLowerCase();
-  if (/หิว|กิน|ขนม/.test(t)) return 'หิวแล้วครับ มีอะไรให้กินบ้าง';
+  if (/ชื่อ|เรียก/.test(t)) return L.name ? 'ผมชื่อ ' + L.name + ' ไง' : 'ยังไม่มีชื่อเลย ตั้งให้หน่อยสิ';
+  if (/เป็นไง|สบายดี|โอเค|รู้สึก|เหนื่อย/.test(t)){
+    const line = needLine();
+    return line || 'วันนี้สบายดีนะ อยู่ด้วยกันมา ' + L.days + ' วันแล้ว';
+  }
+  if (/หิว|กิน|ขนม/.test(t))
+    return L.food < .5 ? 'หิวแล้วครับ มีอะไรให้กินบ้าง' : 'อิ่มอยู่นะ แต่ถ้ามีก็กินได้';
+  if (/นอน|ง่วง/.test(t)) return L.rest < .4 ? 'ง่วงมากเลย' : 'ยังไม่ง่วงนะ';
   if (/บิน|ยก|อุ้ม/.test(t)) return 'ค่อยๆ นะ สูงมากเลย';
-  if (/ชื่อ|เรียก/.test(t)) return 'ยังไม่มีชื่อเลย ตั้งให้หน่อยสิ';
   if (/สวัสดี|หวัดดี|ดี/.test(t)) return 'สวัสดีครับ ตัวใหญ่จังเลย';
   return 'ได้ยินแล้วครับ ว่า ' + (text || 'อะไรนะ');
 }
@@ -267,9 +333,163 @@ function speak(txt){
   S.mode = 'talk'; S.t = 0;
 }
 
+// ───────────────────────── ชีวิต ─────────────────────────
+// ค่าทุกตัว 0 ถึง 1 ยิ่งมากยิ่งดี เดินตามเวลาจริงแม้ปิดหน้าเว็บไปแล้ว
+const KEY = 'tinyHuman.v1';
+const FRESH = () => ({
+  name:'', born:Date.now(), seen:Date.now(), alive:true, gone:0,
+  food:.85, rest:.85, clean:.85, loo:.85, bond:.2, health:1,
+  shirt:0, shirtColor:0, asleep:false, cares:0, meals:0, days:0, bought:0, trip:0
+});
+let L = FRESH();
+try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(), JSON.parse(raw)); } catch(e){}
+let saveT = 0;
+function saveLife(){ try { localStorage.setItem(KEY, JSON.stringify(L)); } catch(e){} }
+
+const SHIRTS = [0x5b7fa6, 0x8a6a9c, 0x6f9a74, 0xb0745f, 0x4a5568];
+const clothMats = [];
+person.traverse(o => {
+  if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === CLOTH)
+    clothMats.push(o.material);
+});
+function wearShirt(){
+  const c = (L.shirt < 0 && L.shirtColor) ? L.shirtColor
+          : SHIRTS[((L.shirt % SHIRTS.length) + SHIRTS.length) % SHIRTS.length];
+  clothMats.forEach(m => m.color.setHex(c));
+}
+
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+function nightNow(){ const h = new Date().getHours(); return h >= 22 || h < 6; }
+
+// เดินนาฬิกาชีวิตไปข้างหน้า h ชั่วโมง ใช้ทั้งตอนเล่นอยู่และตอนกลับมาเปิดใหม่
+function advance(h, present){
+  if (!L.alive || L.trip || h <= 0) return;      // ระหว่างเดินทาง เวลาของเขาหยุดนิ่ง
+  const sleeping = L.asleep || (!present && nightNow());
+  L.food  = clamp01(L.food  - 0.10*h*(sleeping?0.4:1));
+  L.clean = clamp01(L.clean - 0.042*h);
+  L.loo   = clamp01(L.loo   - 0.14*h*(sleeping?0.3:1));
+  L.rest  = clamp01(L.rest  + (sleeping ? 0.125*h : -0.0625*h));
+  L.bond  = clamp01(L.bond  - (present ? 0.004 : 0.016)*h);
+  const hurting = (L.food <= 0.02) + (L.loo <= 0.02) + (L.clean <= 0.02);
+  if (hurting) L.health = clamp01(L.health - 0.035*h*hurting);
+  else if (L.food > .3 && L.rest > .3 && L.clean > .3) L.health = clamp01(L.health + 0.04*h);
+  L.days = Math.floor((Date.now() - L.born)/86400000);
+  if (L.health <= 0){ L.alive = false; L.gone = Date.now(); L.asleep = false; }
+}
+
+// ชดเชยเวลาที่หายไปตอนปิดหน้าเว็บ มากสุด 14 วัน
+const away = Math.min(14*24, (Date.now() - L.seen)/3600000);
+advance(away, false);
+L.seen = Date.now();
+if (L.asleep && !nightNow()) L.asleep = false;
+wearShirt();
+saveLife();
+
+const careEl = document.getElementById('care');
+const bars = {food:'n-food', rest:'n-rest', clean:'n-clean', loo:'n-loo',
+              mood:'n-mood', bond:'n-bond', health:'n-health'};
+function moodNow(){ return clamp01((L.food + L.rest + L.clean + L.loo)/4*0.75 + L.bond*0.25); }
+function paintCare(){
+  document.getElementById('careName').textContent =
+    (L.name || 'มนุษย์จิ๋ว') + (!L.alive ? ' · จากไปแล้ว'
+      : L.trip ? ' · กำลังเดินทาง' : ' · อยู่ด้วยกันมา ' + L.days + ' วัน');
+  for (const k in bars){
+    const v = k === 'mood' ? moodNow() : L[k];
+    const el = document.getElementById(bars[k]);
+    el.style.width = Math.round(v*100) + '%';
+    el.classList.toggle('low', v < 0.3);
+  }
+}
+
+// สิ่งที่เขาอยากบอก เรียงตามความเร่งด่วน
+function needLine(){
+  if (!L.alive) return null;
+  if (L.health < 0.3) return 'ไม่ค่อยไหวแล้ว… ช่วยดูแลหน่อยนะ';
+  if (L.loo   < 0.15) return 'ปวดมากแล้วนะ พาไปห้องน้ำที';
+  if (L.food  < 0.15) return 'หิวมากเลย';
+  if (L.rest  < 0.15) return 'ง่วงจนตาจะปิดแล้ว';
+  if (L.clean < 0.15) return 'ตัวเหนียวไปหมดแล้ว อาบน้ำหน่อย';
+  if (L.loo   < 0.3)  return 'เริ่มปวดแล้วนะ';
+  if (L.food  < 0.3)  return 'ท้องร้องแล้วนะ';
+  if (L.clean < 0.3)  return 'อยากอาบน้ำจัง';
+  if (L.bond  < 0.25) return 'หายไปนานเลยนะ คิดถึง';
+  if (moodNow() > 0.8 && Math.random() < 0.5) return 'วันนี้สบายจังเลย';
+  return null;
+}
+
+let lifeT = 0, nagT = 25;
+function lifeTick(dt){
+  advance(dt/3600, true);
+  if (L.asleep){ if (!nightNow() && L.rest > 0.95) { L.asleep = false; tell('อรุณสวัสดิ์ครับ', 3); } }
+  else if (nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
+
+  if (!L.alive && L.gone && Date.now() - L.gone < 2000) {
+    hint.textContent = 'เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่';
+    tell('ขอบคุณที่เคยดูแลนะ', 6);
+  }
+
+  nagT -= dt;
+  if (nagT <= 0 && S.placed && !S.held && !L.asleep){
+    nagT = 30 + Math.random()*40;
+    const line = needLine();
+    if (line) speak(line);
+  }
+  saveT += dt;
+  if (saveT > 5){ saveT = 0; L.seen = Date.now(); saveLife(); }
+  lifeT += dt;
+  if (lifeT > 1 && careEl.classList.contains('on')){ lifeT = 0; paintCare(); }
+}
+addEventListener('visibilitychange', () => { L.seen = Date.now(); saveLife(); });
+
+// ───── ปุ่มดูแล ─────
+document.getElementById('careBtn').onclick = e => {
+  e.stopPropagation(); careEl.classList.toggle('on'); paintCare();
+};
+careEl.onclick = e => e.stopPropagation();
+document.getElementById('acts').onclick = e => {
+  const act = e.target.dataset && e.target.dataset.act;
+  if (!act) return;
+  e.stopPropagation();
+  if (act === 'holo'){ careEl.classList.remove('on'); holoOn(true); return; }
+  if (act === 'eyes'){ toggleEyes(); return; }
+  if (act === 'send'){ sendAway(); return; }
+  if (act === 'sit'){ sitOnBook(); return; }
+  if (act === 'buy'){ buyShirt(); return; }
+  if (!L.alive){
+    if (!confirm('เริ่มต้นใหม่กับคนใหม่ไหม')) return;
+    L = FRESH(); wearShirt(); saveLife(); paintCare();
+    tell('สวัสดีครับ ผมชื่ออะไรดี', 5); return;
+  }
+  L.cares++; L.bond = clamp01(L.bond + 0.05);
+  if (act === 'bath'){ L.clean = 1; S.mode = 'talk'; S.t = 0; speak('สดชื่นนน'); }
+  else if (act === 'loo'){ L.loo = 1; speak('โล่งงง ขอบคุณนะ'); }
+  else if (act === 'sleep'){ L.asleep = true; tell('ฝันดีนะ', 3); }
+  else if (act === 'dress'){ L.shirt++; wearShirt(); speak('ชุดนี้เป็นไง'); }
+  else if (act === 'play'){ L.bond = clamp01(L.bond + 0.1); L.rest = clamp01(L.rest - 0.03);
+                            S.mode = 'talk'; S.t = 0; speak('สนุกจัง'); }
+  else if (act === 'name'){
+    const v = document.getElementById('nameIn').value.trim();
+    if (!v) { tell('พิมพ์ชื่อก่อนนะ', 2); return; }
+    L.name = v; L.bond = clamp01(L.bond + 0.12);
+    speak('ผมชื่อ ' + v + ' แล้วนะ');
+  }
+  if (act !== 'sleep') L.asleep = false;
+  saveLife(); paintCare();
+};
+
 // ───────────────────────── ท่าทาง ─────────────────────────
 function pose(dt){
   S.t += dt;
+  if ((L.asleep || !L.alive) && !S.held){
+    hip.rotation.x = -1.45;
+    hip.position.y = H*0.11 + (L.alive ? Math.sin(S.t*0.9)*0.004 : 0);
+    legL.rotation.x = legR.rotation.x = 0;
+    armL.rotation.x = armR.rotation.x = 0;
+    armL.rotation.z = 0.35; armR.rotation.z = -0.35;
+    neck.rotation.x = 0.2; neck.rotation.y = 0;
+    return;
+  }
+  hip.rotation.x = 0;
   const breathe = Math.sin(S.t*2.2)*0.012;
   hip.position.y = H*0.46 + breathe*(S.mode==='walk'?0.4:1);
 
@@ -293,6 +513,13 @@ function pose(dt){
     armL.rotation.x = 0; armL.rotation.z = 0.12;
     legL.rotation.x = legR.rotation.x = 0;
     neck.rotation.x = 0.18 + Math.sin(S.t*14)*0.1;   // เคี้ยว
+  } else if (S.mode === 'sit'){
+    hip.position.y = H*0.30 + breathe;
+    legL.rotation.x = legR.rotation.x = -1.5;
+    armL.rotation.x = armR.rotation.x = 0;
+    armL.rotation.z =  0.22; armR.rotation.z = -0.22;
+    neck.rotation.y = Math.sin(S.t*0.5)*0.4;
+    neck.rotation.x = 0;
   } else if (S.mode === 'talk'){
     neck.rotation.x = Math.sin(S.t*8)*0.12;
     neck.rotation.y = Math.sin(S.t*2.3)*0.25;
@@ -397,8 +624,14 @@ function update(dt, frame){
       const want = Math.atan2(to.x, to.z);
       S.turn += ((want - S.turn + Math.PI*3) % (Math.PI*2) - Math.PI) * Math.min(1, dt*6);
       person.rotation.y = S.turn;
+    } else if (S.errand === 'sit'){
+      S.target = null; S.errand = null; S.mode = 'sit'; S.t = 0;
+      tell('นั่งสบายจัง', 3);
     } else {
-      S.mode = 'eat'; S.t = 0; S.target = null; S.chew = 2.2;
+      S.mode = 'eat'; S.t = 0; S.target = null; S.errand = null; S.chew = 2.2;
+      L.food = clamp01(L.food + 0.45); L.loo = clamp01(L.loo - 0.12);
+      L.bond = clamp01(L.bond + 0.05); L.meals++; L.asleep = false;
+      saveLife(); if (careEl.classList.contains('on')) paintCare();
       tell('อืม อร่อย', 2.4);
     }
   }
@@ -415,12 +648,77 @@ function update(dt, frame){
   sun.position.copy(person.position).addScaledVector(sunDir, 0.6);
 
   if (S.speakT > 0){ S.speakT -= dt; if (S.speakT <= 0) say.textContent = ''; }
+  lifeTick(dt);
   pose(dt);
 }
+
+// ═════════════════ โหมดพีระมิด (Pepper's ghost) ═════════════════
+// วาดเขาสี่ทิศรอบจอดำ วางพีระมิดอะคริลิกคว่ำทับ ภาพสะท้อนจะไปรวมกันลอยกลางพีระมิด
+const holoC = document.getElementById('holo'), hctx = holoC.getContext('2d');
+const holoBar = document.getElementById('holoBar');
+const holoCam = new THREE.PerspectiveCamera(32, 1, 0.01, 40);
+let holo = false, holoFlip = true, holoSide = 0, holoSpin = 0, keepSize = [0,0];
+
+function holoOn(on){
+  holo = on;
+  holoC.classList.toggle('on', on);
+  holoBar.classList.toggle('on', on);
+  overlay.classList.toggle('on', !on && (plainMode || !!renderer.xr.getSession()));
+  if (on){
+    keepSize = [innerWidth, innerHeight];
+    holoC.width = innerWidth; holoC.height = innerHeight;
+    holoSide = holoSide || Math.min(innerWidth, innerHeight)*0.30;
+    renderer.domElement.style.display = 'block';
+    renderer.setSize(512, 512, false);
+    renderer.setClearColor(0x000000, 0);
+    document.getElementById('intro').style.display = 'none';
+    if (!S.placed){                       // ในโหมดนี้ไม่ต้องหาพื้น วางเขากลางฉากเลย
+      person.position.set(0, 0, 0); S.groundY = 0; S.placed = true;
+      person.visible = true; shadowPlane.visible = false;
+    }
+  } else {
+    renderer.setSize(keepSize[0] || innerWidth, keepSize[1] || innerHeight);
+    camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  }
+}
+
+function drawHolo(){
+  const w = holoC.width, h = holoC.height, cx = w/2, cy = h/2, s = holoSide;
+  hctx.setTransform(1,0,0,1,0,0);
+  hctx.fillStyle = '#000'; hctx.fillRect(0, 0, w, h);
+  const mid = person.position.clone().setY(person.position.y + H*0.5);
+  for (let i = 0; i < 4; i++){
+    const a = holoSpin + i*Math.PI/2;
+    holoCam.position.set(mid.x + Math.sin(a)*0.75, mid.y + 0.12, mid.z + Math.cos(a)*0.75);
+    holoCam.up.set(0, 1, 0);
+    holoCam.lookAt(mid);
+    renderer.render(scene, holoCam);
+    hctx.save();
+    hctx.translate(cx, cy);
+    hctx.rotate(i*Math.PI/2);
+    hctx.translate(0, -(s*0.52 + s/2));
+    if (holoFlip) hctx.rotate(Math.PI);
+    hctx.drawImage(renderer.domElement, -s/2, -s/2, s, s);
+    hctx.restore();
+  }
+}
+
+document.getElementById('hFlip').onclick = e => { e.stopPropagation(); holoFlip = !holoFlip; };
+document.getElementById('hBig').onclick = e => { e.stopPropagation();
+  holoSide = Math.min(Math.min(innerWidth, innerHeight)*0.46, holoSide*1.15); };
+document.getElementById('hSmall').onclick = e => { e.stopPropagation();
+  holoSide = Math.max(70, holoSide/1.15); };
+document.getElementById('hOut').onclick = e => { e.stopPropagation(); holoOn(false); };
+holoC.addEventListener('click', () => {           // แตะจอดำเพื่อคุยกับเขา
+  if (L.asleep || !L.alive) return;
+  const line = needLine();
+  speak(line || (L.name ? 'ว่าไง เรียกผมเหรอ' : 'สวัสดีครับ'));
+});
 
 renderer.setAnimationLoop((time, frame) => {
   const dt = last ? Math.min(0.05, (time - last)/1000) : 0.016;
   last = time;
+  if (holo){ update(dt, null); drawHolo(); return; }
   if (plainMode) aimCamera();
   update(dt, frame);
   renderer.render(scene, camera);
@@ -428,6 +726,7 @@ renderer.setAnimationLoop((time, frame) => {
 
 // ───────────────────────── การแตะหน้าจอ ─────────────────────────
 function tap(){
+  if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
   if (!S.placed){
     // ไม่มี hit-test ก็วางไว้ข้างหน้ากล้องครึ่งเมตร ต่ำลงมาหน่อยให้เหมือนวางบนโต๊ะ
     let p;
@@ -440,7 +739,11 @@ function tap(){
     person.position.copy(p); S.groundY = p.y; S.placed = true;
     person.visible = true; shadowPlane.visible = true;
     hint.textContent = 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
-    speak('สวัสดีครับ');
+    if (!L.alive) tell('เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่', 8);
+    else if (!L.name) speak('สวัสดีครับ ตั้งชื่อให้ผมหน่อยสิ');
+    else if (away > 20) speak(L.name + 'คิดถึงนะ หายไปตั้ง ' + Math.round(away/24) + ' วัน');
+    else if (away > 3) speak('กลับมาแล้ว หายไปตั้ง ' + Math.round(away) + ' ชั่วโมง');
+    else speak(needLine() || 'สวัสดีครับ');
     return;
   }
   // แตะโดนตัวเขาไหม
@@ -460,12 +763,22 @@ function tap(){
 
 document.getElementById('snack').onclick = e => {
   e.stopPropagation();
-  if (!S.placed || !reticle.visible) { tell('เล็งไปที่พื้นก่อนนะ', 2); return; }
-  const p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+  if (!S.placed) { tell('วางเขาลงก่อนนะ', 2); return; }
+  // เปิดตาจริงแล้ว ต้องให้กล้องเห็นของกินจริงก่อน ขนมถึงจะปรากฏ
+  let found = null;
+  if (eyesOn){
+    found = fresh(FOODS) || fresh(['bowl','cup','bottle','wine glass']);
+    if (!found){ tell('ยังไม่เห็นของกินจริงเลย ส่องกล้องไปที่ของในครัวก่อน', 5.5); return; }
+  }
+  let p;
+  if (reticle.visible) p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+  else { const d = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+         d.y = 0; d.normalize(); p = camera.position.clone().addScaledVector(d, 0.4).setY(S.groundY); }
+  snack.material.color.setHex(found ? found.color : 0xcc8844);
   snack.position.copy(p).setY(S.groundY + H*0.04);
   snack.visible = true; snack.scale.setScalar(1);
-  S.target = p.clone().setY(S.groundY); S.chew = 0;
-  tell('อะไรน่ะ', 2);
+  S.target = p.clone().setY(S.groundY); S.chew = 0; S.errand = 'eat';
+  tell(found ? 'โอ้ ' + (TH[found.name] || found.name) + '!' : 'อะไรน่ะ', 2.5);
 };
 
 occBtn.onclick = e => {
@@ -620,7 +933,188 @@ plainBtn.addEventListener('click', async () => {
   log('โหมดกล้องธรรมดาเริ่มแล้ว');
 });
 
+// ═════════════════ ย้ายตัวข้ามเครื่อง ═════════════════
+// สถานะทั้งหมดของเขาถูกบีบเป็นข้อความสั้นๆ ใส่ไว้ท้ายลิงก์
+// ไม่มีเซิร์ฟเวอร์ตรงกลาง ไม่มีบริษัทไหนปิดบริการแล้วทำให้เขาหายไปได้
+function enc(s){ const b = new TextEncoder().encode(s); let x = '';
+  b.forEach(c => x += String.fromCharCode(c));
+  return btoa(x).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function dec(s){ s = s.replace(/-/g,'+').replace(/_/g,'/');
+  const x = atob(s), b = new Uint8Array(x.length);
+  for (let i = 0; i < x.length; i++) b[i] = x.charCodeAt(i);
+  return new TextDecoder().decode(b); }
+
+function sendAway(){
+  if (!L.alive){ tell('ยังไม่มีใครให้ย้ายนะ', 2.5); return; }
+  if (L.trip){                                   // อยู่ระหว่างเดินทาง กดอีกครั้งคือเรียกกลับ
+    L.trip = 0; L.seen = Date.now(); saveLife(); paintCare();
+    speak('กลับมาแล้ว'); return;
+  }
+  L.seen = Date.now();
+  const link = location.origin + location.pathname + '#go=' + enc(JSON.stringify(L));
+  L.trip = Date.now(); saveLife(); paintCare();
+  person.visible = false; shadowPlane.visible = false;
+  hint.textContent = 'เขากำลังเดินทาง กดย้ายอีกครั้งเพื่อเรียกกลับ';
+  tell('เดี๋ยวเจอกันอีกเครื่องนะ', 5);
+  const done = () => tell('ส่งลิงก์ไปเปิดที่เครื่องปลายทางได้เลย', 6);
+  if (navigator.share) navigator.share({title:'ย้าย ' + (L.name||'มนุษย์จิ๋ว'), url:link}).then(done, done);
+  else if (navigator.clipboard) navigator.clipboard.writeText(link).then(
+    () => tell('คัดลอกลิงก์แล้ว เอาไปเปิดที่อีกเครื่อง', 7), () => prompt('คัดลอกลิงก์นี้', link));
+  else prompt('คัดลอกลิงก์นี้', link);
+}
+
+// ถ้าเปิดหน้ามาพร้อมลิงก์ย้ายตัว ให้รับเขามาแทนคนเดิมในเครื่องนี้
+(function receive(){
+  const m = /[#&]go=([A-Za-z0-9\-_]+)/.exec(location.hash);
+  if (!m) return;
+  try {
+    const n = Object.assign(FRESH(), JSON.parse(dec(m[1])));
+    n.trip = 0;
+    const back = Math.min(14*24, (Date.now() - n.seen)/3600000);
+    L = n; advance(back, false); L.seen = Date.now();
+    wearShirt(); saveLife();
+    history.replaceState(null, '', location.pathname);
+    setTimeout(() => tell((L.name || 'เขา') + ' มาถึงเครื่องนี้แล้ว', 6), 1200);
+  } catch(err){ log('รับตัวไม่สำเร็จ: ' + err.message); }
+})();
+
+// ═════════════════ เจ็บตัวจริง ═════════════════
+// อ่านเซ็นเซอร์ความเร่ง ถ้าเขย่าแรงหรือเครื่องตกพื้น เขารู้สึกได้
+let fallT = 0, hurtCool = 0, shakeHot = 0;
+addEventListener('devicemotion', ev => {
+  const a = ev.accelerationIncludingGravity;
+  if (!a || !S.placed || !L.alive || L.trip) return;
+  const g = Math.hypot(a.x||0, a.y||0, a.z||0);
+  const now = performance.now();
+  if (now < hurtCool) return;
+
+  if (g < 3.5) fallT = fallT || now;             // แทบไร้น้ำหนัก คือกำลังตกอยู่
+  else if (fallT){
+    const fell = now - fallT; fallT = 0;
+    if (fell > 120 && g > 22){                   // ตกแล้วกระแทก
+      hurtCool = now + 2500;
+      L.health = clamp01(L.health - (S.held ? 0.14 : 0.07));
+      L.bond = clamp01(L.bond - 0.08);
+      S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
+      saveLife(); paintCare();
+      speak(S.held ? 'โอ๊ยยย เจ็บ' : 'ตกใจหมดเลย');
+    }
+  }
+  if (g > 26){ shakeHot += 1; } else { shakeHot = Math.max(0, shakeHot - 0.08); }
+  if (shakeHot > 14){
+    shakeHot = 0; hurtCool = now + 4000;
+    L.health = clamp01(L.health - 0.05);
+    L.bond = clamp01(L.bond - 0.1);
+    L.rest = clamp01(L.rest - 0.05);
+    saveLife(); paintCare();
+    speak('อย่าเขย่าสิ เวียนหัวแล้ว');
+  }
+});
+
+// ═════════════════ ตาจริง ═════════════════
+// โหลดตัวรู้จำวัตถุมาดูภาพจากกล้องจริง เขาจะกินหรือใช้ได้เฉพาะของที่กล้องเห็นแล้วเท่านั้น
+const eyeLine = document.getElementById('eyeLine');
+const TH = {banana:'กล้วย', apple:'แอปเปิล', orange:'ส้ม', sandwich:'แซนด์วิช',
+  broccoli:'บรอกโคลี', carrot:'แครอท', 'hot dog':'ฮอตด็อก', pizza:'พิซซ่า',
+  donut:'โดนัท', cake:'เค้ก', bowl:'ชาม', cup:'ถ้วย', bottle:'ขวด',
+  'wine glass':'แก้ว', spoon:'ช้อน', fork:'ส้อม', knife:'มีด', book:'หนังสือ',
+  tie:'เนกไท', backpack:'เป้', handbag:'กระเป๋า', umbrella:'ร่ม', suitcase:'กระเป๋าเดินทาง',
+  'cell phone':'มือถือ', laptop:'โน้ตบุ๊ก', chair:'เก้าอี้', person:'คน'};
+const FOODS = ['banana','apple','orange','sandwich','broccoli','carrot','hot dog','pizza','donut','cake'];
+const WEARS = ['tie','backpack','handbag','umbrella','suitcase'];
+let eyesOn = false, eyeBusy = false, model = null, loadingEyes = false;
+const seen = new Map();                           // ชื่อของ -> {at, color}
+const peek = document.createElement('canvas'), pctx = peek.getContext('2d', {willReadFrequently:true});
+
+const fresh = (names, secs=90) => {
+  const now = Date.now();
+  for (const n of names){ const s = seen.get(n); if (s && now - s.at < secs*1000) return {name:n, ...s}; }
+  return null;
+};
+function load(src){ return new Promise((ok, no) => {
+  const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = no;
+  document.head.appendChild(t); }); }
+
+async function toggleEyes(){
+  if (eyesOn){ eyesOn = false; eyeLine.textContent = 'ตาจริงปิดอยู่'; return; }
+  if (!plainMode){ eyeLine.textContent = 'ต้องเปิดกล้องธรรมดาก่อน ตาจริงถึงจะทำงาน'; return; }
+  if (loadingEyes) return;
+  if (!model){
+    loadingEyes = true;
+    eyeLine.textContent = 'กำลังโหลดสายตาให้เขา ครั้งแรกใช้เน็ตประมาณ 8 MB…';
+    try {
+      await load('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+      await load('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+      model = await window.cocoSsd.load({base:'lite_mobilenet_v2'});
+    } catch(err){
+      loadingEyes = false;
+      eyeLine.textContent = 'โหลดสายตาไม่สำเร็จ ลองเช็กเน็ตแล้วกดใหม่'; return;
+    }
+    loadingEyes = false;
+  }
+  eyesOn = true; eyeLine.textContent = 'ตาจริงเปิดแล้ว ส่องกล้องไปที่ของจริงได้เลย';
+  watch();
+}
+
+async function watch(){
+  while (eyesOn){
+    if (!eyeBusy && camEl.videoWidth){
+      eyeBusy = true;
+      try {
+        const got = await model.detect(camEl, 8, 0.45);
+        peek.width = camEl.videoWidth/4 | 0; peek.height = camEl.videoHeight/4 | 0;
+        pctx.drawImage(camEl, 0, 0, peek.width, peek.height);
+        for (const d of got) seen.set(d.class, {at:Date.now(), color:sample(d.bbox)});
+        const names = [...new Set(got.map(d => TH[d.class] || d.class))];
+        eyeLine.textContent = names.length ? 'ตอนนี้เห็น ' + names.join(' ') : 'ยังไม่เห็นอะไรชัดๆ';
+      } catch(err){ eyeLine.textContent = 'สายตาสะดุด ' + err.message; }
+      eyeBusy = false;
+    }
+    await new Promise(r => setTimeout(r, 600));
+  }
+}
+// เฉลี่ยสีจริงของวัตถุตรงนั้น เอาไปใช้เป็นสีขนมหรือสีเสื้อ
+function sample(bb){
+  try {
+    const k = 4, x = Math.max(0, bb[0]/k|0), y = Math.max(0, bb[1]/k|0);
+    const w = Math.max(1, Math.min(peek.width - x, bb[2]/k|0));
+    const h = Math.max(1, Math.min(peek.height - y, bb[3]/k|0));
+    const d = pctx.getImageData(x, y, w, h).data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 16){ r += d[i]; g += d[i+1]; b += d[i+2]; n++; }
+    return (r/n|0) << 16 | (g/n|0) << 8 | (b/n|0);
+  } catch(e){ return 0xcc9955; }
+}
+
+function sitOnBook(){
+  if (!L.alive || !S.placed){ tell('วางเขาลงก่อนนะ', 2.5); return; }
+  if (!eyesOn){ tell('เปิดตาจริงก่อน เขาจะได้เห็นหนังสือจริงๆ', 4); return; }
+  const f = fresh(['book']);
+  if (!f){ tell('ยังไม่เห็นหนังสือเลย ส่องกล้องไปที่หนังสือจริงก่อน', 5); return; }
+  if (!reticle.visible && !plainMode){ tell('เล็งไปที่หนังสือแล้วแตะหน้าจอ', 4); return; }
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); dir.y = 0; dir.normalize();
+  S.target = reticle.visible ? new THREE.Vector3().setFromMatrixPosition(reticle.matrix)
+           : camera.position.clone().addScaledVector(dir, 0.45).setY(S.groundY);
+  S.errand = 'sit';
+  L.rest = clamp01(L.rest + 0.05); L.bond = clamp01(L.bond + 0.04);
+  saveLife(); paintCare();
+  speak('ขอนั่งบนหนังสือนะ');
+}
+
+function buyShirt(){
+  if (!L.alive){ return; }
+  if (!eyesOn){ tell('เปิดตาจริงก่อน แล้วพาไปส่องเสื้อผ้าจริงๆ', 4.5); return; }
+  const f = fresh(WEARS, 120);
+  if (!f){ tell('ยังไม่เห็นเสื้อผ้าหรือกระเป๋าจริงเลย ส่องกล้องไปที่ของก่อน', 5.5); return; }
+  L.shirt = -1; L.shirtColor = f.color || 0x5b7fa6; wearShirt();
+  L.bought = (L.bought || 0) + 1;
+  L.bond = clamp01(L.bond + 0.08); L.cares++;
+  saveLife(); paintCare();
+  speak('ได้สีจาก' + (TH[f.name] || f.name) + 'มาเป็นเสื้อใหม่แล้ว');
+}
+
 addEventListener('resize', () => {
+  if (holo){ holoC.width = innerWidth; holoC.height = innerHeight; return; }
   camera.aspect = innerWidth/innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
