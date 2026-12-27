@@ -521,7 +521,8 @@ function buildPick(){
     t.querySelector('span').textContent = p.about;
     const b = document.createElement('button'); b.textContent = 'พากลับบ้าน';
     b.onclick = () => {
-      L.who = p.id; L.hurt = 1; L.bond = 0.12; L.food = 0.35; L.rest = 0.3; L.clean = 0.25;
+      L.who = p.id; L.hurt = 1; L.bond = 0.12; L.food = 0.35; L.rest = 0.62; L.clean = 0.25;
+      L.trust = 0.15; L.talky = 0.3; L.rough = 0; awakeFor = 300;
       applyWho(); saveLife();
       pickEl.classList.remove('on');
       setTimeout(() => tell('อีกสามคนมีคนรับไปแล้ว เหลือแค่คุณกับเขา เขายังเจ็บอยู่นะ', 8), 800);
@@ -564,11 +565,14 @@ function needLine(){
   return null;
 }
 
-let lifeT = 0, nagT = 25;
+let lifeT = 0, nagT = 25, awakeFor = 90;   // วินาทีที่ห้ามหลับ กันไม่ให้เพิ่งวางก็ล้มนอนเลย
 function lifeTick(dt){
   advance(dt/3600, true);
+  if (awakeFor > 0) awakeFor -= dt;
   if (L.asleep){ if (!nightNow() && L.rest > 0.95) { L.asleep = false; tell('อรุณสวัสดิ์ครับ', 3); } }
-  else if (nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
+  else if (awakeFor <= 0 && nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
+  if (S.placed && !S.held) hint.textContent = L.asleep ? 'เขาหลับอยู่ แตะที่ตัวเขาเพื่อปลุก'
+                                                       : 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
 
   if (!L.alive && L.gone && Date.now() - L.gone < 2000) {
     hint.textContent = 'เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่';
@@ -649,12 +653,12 @@ function pose(dt){
   S.t += dt;
   if (avatar) return;                              // ร่างจริงขยับด้วยแอนิเมชันของตัวเอง
   if ((L.asleep || !L.alive) && !S.held){
-    hip.rotation.x = -1.45;
-    hip.position.y = H*0.11 + (L.alive ? Math.sin(S.t*0.9)*0.004 : 0);
-    legL.rotation.x = legR.rotation.x = 0;
-    armL.rotation.x = armR.rotation.x = 0;
-    armL.rotation.z = 0.35; armR.rotation.z = -0.35;
-    neck.rotation.x = 0.2; neck.rotation.y = 0;
+    hip.rotation.x = -1.52;
+    hip.position.y = H*0.085 + (L.alive ? Math.sin(S.t*0.9)*0.004 : 0);
+    legL.rotation.x = legR.rotation.x = 0.12;
+    armL.rotation.x = armR.rotation.x = 0.25;
+    armL.rotation.z = 0.5; armR.rotation.z = -0.5;
+    neck.rotation.x = 0.55; neck.rotation.y = 0.25;
     return;
   }
   hip.rotation.x = 0;
@@ -923,6 +927,9 @@ function tap(){
   if (S.held){
     S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
     tell('วืดดด', 1.5);
+  } else if (L.asleep && near < 0.03){
+    L.asleep = false; awakeFor = 120; S.mode = 'idle'; S.t = 0; saveLife();
+    speak(L.rest < 0.4 ? 'อื้อ… ยังง่วงอยู่เลย' : 'ตื่นแล้วๆ');
   } else if (near < 0.012){
     S.held = true; S.target = null; S.mode = 'fly'; S.t = 0;
     S.holdDist = camera.position.distanceTo(person.position);
@@ -1489,7 +1496,7 @@ function startPeek(){
   tell('นี่คือตัวเขา ลากเพื่อหมุนดู', 5);
 }
 function aimPeek(){
-  const r = 0.40, mid = person.position.y + H*0.5;
+  const r = 0.38, mid = person.position.y + H*(L.asleep || !L.alive ? 0.12 : 0.45);
   camera.position.set(Math.sin(orbit.a)*r, mid + orbit.b*0.25, Math.cos(orbit.a)*r);
   camera.lookAt(0, mid, 0);
 }
