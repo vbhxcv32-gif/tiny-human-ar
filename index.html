@@ -18,6 +18,8 @@
   #go{font:inherit;font-size:1rem;padding:15px;border:0;border-radius:14px;
       background:var(--accent);color:#1a1209;font-weight:600}
   #go:disabled{background:#4a4038;color:#9b8c7c}
+  #plain,#peek{font:inherit;font-size:.95rem;padding:13px;border:0;border-radius:14px;
+               background:#3a332c;color:var(--ink)}
   ul{margin:0;padding-left:1.1em;color:#c7b6a4;font-size:.88rem;line-height:1.8}
 
   /* ---- ฉากเปิด เลือกคนจากในกล่อง ---- */
@@ -86,8 +88,8 @@
 
 <div id="pick">
   <h1>ในกล่องมีคนตัวเล็กสี่คน</h1>
-  <p class="lead">ทุกคนโดนทำร้ายมา คุณพากลับบ้านได้คนเดียว อีกสามคนจะมีคนอื่นรับไปดูแลต่อ<br>
-    เลือกแล้วเปลี่ยนไม่ได้</p>
+  <p class="lead">ทุกคนโดนทำร้ายมา ตอนนี้ทุกคนปลอดภัยแล้ว และมีคนรออุปการะอยู่ครบทุกคน<br>
+    คุณรับกลับบ้านได้คนเดียว อีกสามคนจะไปอยู่กับคนที่รออยู่<br>เลือกแล้วเปลี่ยนไม่ได้</p>
   <div id="picks"></div>
 </div>
 <div id="intro">
@@ -101,6 +103,7 @@
   </ul>
   <button id="go" disabled>กำลังตรวจสอบเครื่อง…</button>
   <button id="plain">ใช้กล้องธรรมดาแทน</button>
+  <button id="peek">ดูตัวเขาโดยไม่ใช้กล้อง</button>
   <p id="why"></p>
   <p id="log"></p>
 </div>
@@ -384,7 +387,7 @@ const FRESH = () => ({
   name:'', born:Date.now(), seen:Date.now(), alive:true, gone:0,
   food:.85, rest:.85, clean:.85, loo:.85, bond:.2, health:1,
   shirt:0, shirtColor:0, chat:[], asleep:false, cares:0, meals:0, days:0, bought:0, trip:0,
-  who:'', hurt:1
+  who:'', hurt:1, trust:0.15, talky:0.3, rough:0
 });
 let L = FRESH();
 try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(), JSON.parse(raw)); } catch(e){}
@@ -438,9 +441,9 @@ const PEOPLE = [
   skin:0xd9a97f, hair:0x1f1712, cloth:0x7d8a93, long:false, tall:1.03, pitch:1.1,
   traits:'หัวแข็ง ไม่ยอมรับว่าตัวเองลำบาก ปฏิเสธความช่วยเหลือก่อนเสมอ งอนนาน แต่ไม่เคยโกหก'},
  {id:'d', title:'ผู้ชาย สูงผอม ผมปรกหน้า',
-  about:'ข้อเท้าเจ็บ เดินกะเผลก เงียบ สุภาพ ห่วงอีกสามคนมากกว่าตัวเอง ถ้าคุณเลือกเขา เขาจะถามถึงคนที่เหลือเรื่อยๆ',
+  about:'ข้อเท้าเจ็บ เดินกะเผลก เงียบ สุภาพ ช่างสังเกต เขาจำเรื่องที่คุณเล่าได้แม่นที่สุด และจะย้อนถามถึงเรื่องของคุณเองในวันหลัง',
   skin:0xe0bb93, hair:0x241a12, cloth:0x6e7f6a, long:false, tall:1.08, pitch:1.25,
-  traits:'สุภาพ เงียบ คิดถึงคนอื่นก่อนตัวเอง ถามถึงอีกสามคนในกล่องบ่อยๆ ไม่ค่อยขออะไรให้ตัวเอง'}
+  traits:'สุภาพ เงียบ ช่างสังเกต จำรายละเอียดที่เจ้าของเคยเล่าได้ดี ชอบย้อนถามถึงเรื่องของเจ้าของ ไม่ค่อยขออะไรให้ตัวเอง'}
 ];
 const whoNow = () => PEOPLE.find(p => p.id === L.who) || PEOPLE[0];
 
@@ -456,6 +459,11 @@ function advance(h, present){
   L.loo   = clamp01(L.loo   - 0.14*h*(sleeping?0.3:1));
   L.rest  = clamp01(L.rest  + (sleeping ? 0.125*h : -0.0625*h));
   L.bond  = clamp01(L.bond  - (present ? 0.004 : 0.016)*h);
+  // นิสัยขยับตามการเลี้ยงดู ดูแลดีเขาไว้ใจและพูดมากขึ้น ปล่อยทิ้งเขาถอยกลับไประแวง
+  const kind = L.food > .35 && L.clean > .3 && L.loo > .25 && L.health > .5;
+  L.trust = clamp01(L.trust + (present && kind ? 0.012 : -0.010)*h);
+  L.talky = clamp01(L.talky + (L.trust > 0.55 ? 0.008 : -0.006)*h);
+  if (L.rough > 0) L.rough = Math.max(0, L.rough - 0.04*h);   // ความหวาดระแวงจากการถูกทำร้ายค่อยๆ จาง
   // แผลค่อยๆ หายถ้าได้กิน ได้นอน ได้อาบน้ำ ประมาณสองวันจึงหายดี
   if (L.hurt > 0 && L.food > .3 && L.rest > .3 && L.clean > .3)
     L.hurt = clamp01(L.hurt - 0.022*h);
@@ -516,7 +524,7 @@ function buildPick(){
       L.who = p.id; L.hurt = 1; L.bond = 0.12; L.food = 0.35; L.rest = 0.3; L.clean = 0.25;
       applyWho(); saveLife();
       pickEl.classList.remove('on');
-      setTimeout(() => tell('เขายังเจ็บอยู่ ดูแลเขาหน่อยนะ', 7), 800);
+      setTimeout(() => tell('อีกสามคนมีคนรับไปแล้ว เหลือแค่คุณกับเขา เขายังเจ็บอยู่นะ', 8), 800);
     };
     t.appendChild(b); d.append(cv, t); box.appendChild(d);
     sketch(cv, p);
@@ -619,7 +627,7 @@ document.getElementById('acts').onclick = e => {
     L = FRESH(); wearShirt(); applyWho(); saveLife(); paintCare();
     careEl.classList.remove('on'); buildPick(); pickEl.classList.add('on'); return;
   }
-  L.cares++; L.bond = clamp01(L.bond + 0.05);
+  L.cares++; L.bond = clamp01(L.bond + 0.05); L.trust = clamp01(L.trust + 0.03);
   if (act === 'bath'){ L.clean = 1; S.mode = 'talk'; S.t = 0; speak('สดชื่นนน'); }
   else if (act === 'loo'){ L.loo = 1; speak('โล่งงง ขอบคุณนะ'); }
   else if (act === 'sleep'){ L.asleep = true; tell('ฝันดีนะ', 3); }
@@ -880,7 +888,7 @@ renderer.setAnimationLoop((time, frame) => {
   const dt = last ? Math.min(0.05, (time - last)/1000) : 0.016;
   last = time;
   if (holo){ update(dt, null); drawHolo(); return; }
-  if (plainMode) aimCamera();
+  if (peeking) aimPeek(); else if (plainMode) aimCamera();
   update(dt, frame);
   renderer.render(scene, camera);
 });
@@ -1197,7 +1205,15 @@ function persona(){
 L.asleep ? 'ตอนนี้คุณเพิ่งถูกปลุก' : '',
 L.bond < 0.3 ? 'ช่วงนี้เจ้าของห่างหายไปนาน คุณน้อยใจอยู่' : '',
 L.health < 0.4 ? 'ตอนนี้คุณไม่ค่อยสบาย อ่อนแรง' : '',
-'นิสัยของคุณ ' + whoNow().traits,
+'นิสัยตั้งต้นของคุณ ' + whoNow().traits,
+// นิสัยที่ขยับมาแล้วจากการถูกเลี้ยงดู ส่วนนี้ทับนิสัยตั้งต้นได้
+(L.trust > 0.75 ? 'ตอนนี้คุณไว้ใจเจ้าของเต็มที่แล้ว เปิดใจ พูดตรงๆ เรียกเขาด้วยความสนิทสนม'
+ : L.trust > 0.45 ? 'ตอนนี้คุณเริ่มไว้ใจเจ้าของแล้ว ยังไม่เต็มร้อยแต่ไม่ระแวงเหมือนตอนแรก'
+ : L.trust > 0.25 ? 'ตอนนี้คุณยังไม่ค่อยไว้ใจเจ้าของ ตอบแบบรักษาระยะ'
+ : 'ตอนนี้คุณไม่ไว้ใจเจ้าของเลย ตอบสั้นมาก เลี่ยงคำถามส่วนตัว'),
+(L.talky > 0.7 ? 'คุณพูดมากขึ้นกว่าตอนแรกชัดเจน เล่าเรื่องเองได้'
+ : L.talky < 0.25 ? 'ช่วงนี้คุณพูดน้อยลงกว่าเดิม' : ''),
+(L.rough > 0.5 ? 'เจ้าของเพิ่งทำคุณตกหรือเขย่าแรง คุณยังผวาอยู่ ระวังตัวกับเขา' : ''),
 L.hurt > 0.15 ? 'คุณเพิ่งโดนทำร้ายมา ยังมีแผลพันผ้าอยู่ เจ็บตัว เรี่ยวแรงน้อย พูดสั้นกว่าปกติ เจ้าของคือคนที่พาคุณออกมาจากกล่อง' : '',
 L.hurt <= 0.15 && L.days < 7 ? 'แผลของคุณหายดีแล้ว คุณรู้ว่าใครเป็นคนดูแลจนหาย' : '',
 'ให้สถานะพวกนี้ออกมาในคำพูดอย่างเป็นธรรมชาติ ห้ามอ่านตัวเลขออกมาตรงๆ',
@@ -1237,7 +1253,8 @@ async function think(text, quiet){
     const out = ((((data.candidates||[])[0]||{}).content||{}).parts||[])
       .map(p => p.text || '').join('').trim();
     if (!out){ lastBrainErr = 'ตอบกลับมาว่างเปล่า ลองเปลี่ยนชื่อโมเดล'; return null; }
-    if (!quiet){ L.chat.push({r:'u', t:text}, {r:'m', t:out}); saveLife(); }
+    if (!quiet){ L.chat.push({r:'u', t:text}, {r:'m', t:out});
+      L.trust = clamp01(L.trust + 0.012); L.talky = clamp01(L.talky + 0.01); saveLife(); }
     lastBrainErr = 'ปกติ';
     return out;
   } catch(err){
@@ -1308,6 +1325,7 @@ addEventListener('devicemotion', ev => {
       hurtCool = now + 2500;
       L.health = clamp01(L.health - (S.held ? 0.14 : 0.07));
       L.bond = clamp01(L.bond - 0.08);
+      L.trust = clamp01(L.trust - 0.12); L.rough = 1;
       S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
       saveLife(); paintCare();
       speak(S.held ? 'โอ๊ยยย เจ็บ' : 'ตกใจหมดเลย');
@@ -1319,6 +1337,7 @@ addEventListener('devicemotion', ev => {
     L.health = clamp01(L.health - 0.05);
     L.bond = clamp01(L.bond - 0.1);
     L.rest = clamp01(L.rest - 0.05);
+    L.trust = clamp01(L.trust - 0.09); L.rough = 1;
     saveLife(); paintCare();
     speak('อย่าเขย่าสิ เวียนหัวแล้ว');
   }
@@ -1441,6 +1460,41 @@ function buyShirt(){
   saveLife(); paintCare();
   speak('ได้สีจาก' + (TH[f.name] || f.name) + 'มาเป็นเสื้อใหม่แล้ว');
 }
+
+// ═════════════════ โหมดดูตัวโดยไม่ใช้กล้อง ═════════════════
+// ใช้ตรวจว่าตัวละครถูกสร้างถูกต้องไหม และใช้โชว์คนอื่นบนเครื่องที่ไม่มีกล้อง AR
+let peeking = false, orbit = {a: 0, b: 0.12, down: false, x: 0, y: 0};
+function startPeek(){
+  if (peeking) return;
+  peeking = true;
+  document.getElementById('intro').style.display = 'none';
+  scene.background = new THREE.Color(0x15110c);
+  renderer.domElement.style.display = 'block';
+  overlay.classList.add('on');
+  occBtn.style.display = 'none';
+  camEl.classList.remove('on');
+  person.position.set(0, 0, 0); S.groundY = 0; S.placed = true;
+  person.visible = true; shadowPlane.visible = true;
+  hint.textContent = 'ลากเพื่อหมุนดูรอบตัว แตะที่ตัวเขาเพื่ออุ้ม';
+  const cv = renderer.domElement;
+  cv.addEventListener('pointerdown', e => { orbit.down = true; orbit.x = e.clientX; orbit.y = e.clientY; orbit.moved = 0; });
+  cv.addEventListener('pointermove', e => {
+    if (!orbit.down) return;
+    orbit.a -= (e.clientX - orbit.x)*0.008; orbit.b += (e.clientY - orbit.y)*0.005;
+    orbit.b = Math.max(-0.5, Math.min(1.1, orbit.b));
+    orbit.moved += Math.abs(e.clientX - orbit.x) + Math.abs(e.clientY - orbit.y);
+    orbit.x = e.clientX; orbit.y = e.clientY;
+  });
+  cv.addEventListener('pointerup', () => { if (orbit.down && orbit.moved < 6) tap(); orbit.down = false; });
+  tell('นี่คือตัวเขา ลากเพื่อหมุนดู', 5);
+}
+function aimPeek(){
+  const r = 0.40, mid = person.position.y + H*0.5;
+  camera.position.set(Math.sin(orbit.a)*r, mid + orbit.b*0.25, Math.cos(orbit.a)*r);
+  camera.lookAt(0, mid, 0);
+}
+document.getElementById('peek').addEventListener('click', e => { e.stopPropagation(); startPeek(); });
+if (/[?&]test\b/.test(location.search)) setTimeout(startPeek, 400);
 
 addEventListener('resize', () => {
   if (holo){ holoC.width = innerWidth; holoC.height = innerHeight; return; }
