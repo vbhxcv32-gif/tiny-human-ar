@@ -20,6 +20,19 @@
   #go:disabled{background:#4a4038;color:#9b8c7c}
   ul{margin:0;padding-left:1.1em;color:#c7b6a4;font-size:.88rem;line-height:1.8}
 
+  /* ---- ฉากเปิด เลือกคนจากในกล่อง ---- */
+  #pick{position:fixed;inset:0;z-index:70;background:#120d09;overflow:auto;padding:26px 20px 34px;display:none}
+  #pick.on{display:block}
+  #pick h1{margin:0 0 10px}
+  #pick .lead{margin-bottom:20px}
+  .card{display:flex;gap:14px;align-items:flex-start;background:#1d1711;border-radius:16px;
+        padding:14px;margin-bottom:12px;border:1px solid #2c2419}
+  .card canvas{flex:0 0 72px;width:72px;height:104px;background:#15100b;border-radius:10px}
+  .card b{display:block;font-size:.95rem;margin-bottom:4px}
+  .card span{font-size:.82rem;color:#c7b6a4;line-height:1.6}
+  .card button{margin-top:9px;font:inherit;font-size:.85rem;padding:9px 16px;border:0;
+               border-radius:999px;background:var(--accent);color:#1a1209;font-weight:600}
+
   /* ---- ชั้นควบคุมระหว่างอยู่ในโหมด AR ---- */
   #overlay{position:fixed;inset:0;display:none;pointer-events:none;z-index:2}
   #overlay.on{display:block}
@@ -51,10 +64,12 @@
   .need .b{height:6px;background:#3a332c;border-radius:99px;overflow:hidden}
   .need .b i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
   .need .b i.low{background:#d2694e}
+  .need.hide{display:none}
+  #care.dev .need.hide{display:grid}
   #acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
   #acts button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
                 background:#3a332c;color:var(--ink)}
-  #eyeLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
+  #eyeLine,#brainLine,#glbLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
   #holo{position:fixed;inset:0;background:#000;z-index:60;display:none}
   #holo.on{display:block}
   #holoBar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
@@ -62,13 +77,19 @@
   #holoBar.on{display:flex}
   #holoBar button{font:inherit;font-size:.85rem;padding:10px 15px;border:0;border-radius:999px;
                   background:rgba(40,34,28,.85);color:var(--ink)}
-  #nameRow{display:flex;gap:7px;margin-top:10px}
-  #nameRow input{flex:1;min-width:0;font:inherit;font-size:.85rem;padding:9px;border:0;
+  .row{display:flex;gap:7px;margin-top:10px}
+  .row input{flex:1;min-width:0;font:inherit;font-size:.85rem;padding:9px;border:0;
                  border-radius:10px;background:#2a241e;color:var(--ink)}
 </style>
 </head>
 <body>
 
+<div id="pick">
+  <h1>ในกล่องมีคนตัวเล็กสี่คน</h1>
+  <p class="lead">ทุกคนโดนทำร้ายมา คุณพากลับบ้านได้คนเดียว อีกสามคนจะมีคนอื่นรับไปดูแลต่อ<br>
+    เลือกแล้วเปลี่ยนไม่ได้</p>
+  <div id="picks"></div>
+</div>
 <div id="intro">
   <h1>มนุษย์จิ๋ว AR</h1>
   <p>วางคนตัวสูง 15 เซนติเมตรลงบนโต๊ะจริงของคุณ คุยกับเขา ให้ขนม แล้วจับยกขึ้นบินได้</p>
@@ -91,13 +112,13 @@
   <div id="say"></div>
   <div id="care">
     <h2 id="careName">มนุษย์จิ๋ว</h2>
-    <div class="need"><span>อิ่ม</span><div class="b"><i id="n-food"></i></div></div>
-    <div class="need"><span>พักผ่อน</span><div class="b"><i id="n-rest"></i></div></div>
-    <div class="need"><span>สะอาด</span><div class="b"><i id="n-clean"></i></div></div>
-    <div class="need"><span>ห้องน้ำ</span><div class="b"><i id="n-loo"></i></div></div>
-    <div class="need"><span>อารมณ์</span><div class="b"><i id="n-mood"></i></div></div>
-    <div class="need"><span>ผูกพัน</span><div class="b"><i id="n-bond"></i></div></div>
-    <div class="need"><span>สุขภาพ</span><div class="b"><i id="n-health"></i></div></div>
+    <div class="need hide"><span>อิ่ม</span><div class="b"><i id="n-food"></i></div></div>
+    <div class="need hide"><span>พักผ่อน</span><div class="b"><i id="n-rest"></i></div></div>
+    <div class="need hide"><span>สะอาด</span><div class="b"><i id="n-clean"></i></div></div>
+    <div class="need hide"><span>ห้องน้ำ</span><div class="b"><i id="n-loo"></i></div></div>
+    <div class="need hide"><span>อารมณ์</span><div class="b"><i id="n-mood"></i></div></div>
+    <div class="need hide"><span>ผูกพัน</span><div class="b"><i id="n-bond"></i></div></div>
+    <div class="need hide"><span>สุขภาพ</span><div class="b"><i id="n-health"></i></div></div>
     <div id="acts">
       <button data-act="bath">อาบน้ำ</button>
       <button data-act="loo">พาเข้าห้องน้ำ</button>
@@ -111,7 +132,15 @@
       <button data-act="holo">โหมดพีระมิด</button>
     </div>
     <div id="eyeLine">ตาจริงยังไม่เปิด</div>
-    <div id="nameRow">
+    <div class="row"><input id="keyIn" placeholder="วางคีย์ Gemini ที่นี่" autocomplete="off">
+      <button id="keySave">บันทึก</button></div>
+    <div class="row"><input id="modelIn" placeholder="ชื่อโมเดล">
+      <button id="keyTest">ทดสอบ</button></div>
+    <div id="brainLine">สมอง: ยังไม่ได้ต่อ พูดได้แค่ประโยคสำเร็จรูป</div>
+    <div class="row"><input id="glbIn" placeholder="ลิงก์ไฟล์โมเดล .glb" autocomplete="off">
+      <button id="glbSet">ใส่ร่าง</button></div>
+    <div id="glbLine">ร่าง: ใช้รูปทรงพื้นฐาน</div>
+    <div class="row">
       <input id="nameIn" placeholder="ตั้งชื่อให้เขา" maxlength="20">
       <button data-act="name">ตั้งชื่อ</button>
     </div>
@@ -133,7 +162,8 @@
 </div>
 
 <script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"}}
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}
 </script>
 
 <script type="module">
@@ -268,7 +298,11 @@ hip.add(torso);
 const neck = new THREE.Group();           neck.position.y = H*0.26;  hip.add(neck);
 const head = piece(new THREE.SphereGeometry(H*0.135, 20, 16), SKIN, 0, H*0.12, 0);
 neck.add(head);
-head.add(piece(new THREE.SphereGeometry(H*0.142, 18, 14, 0, Math.PI*2, 0, Math.PI*0.52), HAIR, 0, 0, 0));
+const hairCap = piece(new THREE.SphereGeometry(H*0.142, 18, 14, 0, Math.PI*2, 0, Math.PI*0.52), HAIR, 0, 0, 0);
+head.add(hairCap);
+// ผมยาว ใช้เฉพาะบางคน ซ่อนไว้ก่อน
+const hairLong = piece(new THREE.CapsuleGeometry(H*0.105, H*0.17, 4, 12), HAIR, 0, -H*0.10, -H*0.045);
+hairLong.scale.set(1, 1, 0.62); hairLong.visible = false; head.add(hairLong);
 const eyeGeo = new THREE.SphereGeometry(H*0.022, 10, 8);
 head.add(piece(eyeGeo, 0x241a14, -H*0.05, H*0.01, H*0.118));
 head.add(piece(eyeGeo, 0x241a14,  H*0.05, H*0.01, H*0.118));
@@ -285,8 +319,16 @@ hip.add(legL, legR);
 legL.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36, H*0.02));
 legR.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36, H*0.02));
 
+// ผ้าพันแผล โผล่เฉพาะตอนยังไม่หายดี
+const WRAP = 0xf2ece2;
+const wrapArm = piece(new THREE.CylinderGeometry(H*0.046, H*0.046, H*0.11, 10), WRAP, 0, -H*0.17, 0);
+const wrapLeg = piece(new THREE.CylinderGeometry(H*0.056, H*0.056, H*0.10, 10), WRAP, 0, -H*0.26, 0);
+const wrapHead = piece(new THREE.TorusGeometry(H*0.128, H*0.016, 8, 18).rotateY(Math.PI/2), WRAP, 0, H*0.03, 0);
+armL.add(wrapArm); legR.add(wrapLeg); head.add(wrapHead);
+
 person.visible = false;
 scene.add(person);
+let avatar = null, mixer = null, clips = {};
 
 // ───────────────────────── ขนม ─────────────────────────
 const snack = new THREE.Mesh(
@@ -310,6 +352,8 @@ function tell(txt, secs=3.5){ say.textContent = txt; S.speakT = secs; }
 //     body: JSON.stringify({text, context:{holding:S.held, mode:S.mode}})});
 //   return (await r.json()).reply;
 async function brain(text){
+  const live = await think(text);
+  if (live) return live;
   const t = (text || '').toLowerCase();
   if (/ชื่อ|เรียก/.test(t)) return L.name ? 'ผมชื่อ ' + L.name + ' ไง' : 'ยังไม่มีชื่อเลย ตั้งให้หน่อยสิ';
   if (/เป็นไง|สบายดี|โอเค|รู้สึก|เหนื่อย/.test(t)){
@@ -327,7 +371,7 @@ function speak(txt){
   tell(txt, 4);
   try {
     const u = new SpeechSynthesisUtterance(txt);
-    u.lang = 'th-TH'; u.pitch = 1.7; u.rate = 1.05;
+    u.lang = 'th-TH'; u.pitch = whoNow().pitch; u.rate = L.hurt > 0.5 ? 0.92 : 1.05;
     speechSynthesis.speak(u);
   } catch(e){}
   S.mode = 'talk'; S.t = 0;
@@ -339,7 +383,8 @@ const KEY = 'tinyHuman.v1';
 const FRESH = () => ({
   name:'', born:Date.now(), seen:Date.now(), alive:true, gone:0,
   food:.85, rest:.85, clean:.85, loo:.85, bond:.2, health:1,
-  shirt:0, shirtColor:0, asleep:false, cares:0, meals:0, days:0, bought:0, trip:0
+  shirt:0, shirtColor:0, chat:[], asleep:false, cares:0, meals:0, days:0, bought:0, trip:0,
+  who:'', hurt:1
 });
 let L = FRESH();
 try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(), JSON.parse(raw)); } catch(e){}
@@ -352,11 +397,52 @@ person.traverse(o => {
   if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === CLOTH)
     clothMats.push(o.material);
 });
+const skinMats = [];
+person.traverse(o => {
+  if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === SKIN)
+    skinMats.push(o.material);
+});
+function applyWho(){
+  const p = whoNow();
+  skinMats.forEach(m => m.color.setHex(p.skin));
+  hairCap.material.color.setHex(p.hair);
+  hairLong.material.color.setHex(p.hair);
+  hairLong.visible = !!p.long;
+  person.scale.setScalar(p.tall);
+  if (!(L.shirt < 0 && L.shirtColor)) clothMats.forEach(m => m.color.setHex(p.cloth));
+  showWraps();
+}
+function showWraps(){
+  if (avatar) return;                              // ใช้ร่างจริงอยู่ ไม่ต้องใช้ผ้าพันแผลแบบทรงพื้นฐาน
+  const on = L.hurt > 0.15;
+  wrapArm.visible = on; wrapLeg.visible = on; wrapHead.visible = L.hurt > 0.55;
+}
 function wearShirt(){
   const c = (L.shirt < 0 && L.shirtColor) ? L.shirtColor
           : SHIRTS[((L.shirt % SHIRTS.length) + SHIRTS.length) % SHIRTS.length];
   clothMats.forEach(m => m.color.setHex(c));
 }
+
+// ───── สี่คนในกล่อง ─────
+const PEOPLE = [
+ {id:'a', title:'ผู้หญิง ผมสั้นประบ่า',
+  about:'ตาคม ริมฝีปากซีด รอยช้ำที่แก้ม แขนซ้ายพันผ้า เสื้อยืดขาวเปื้อน นิ่ง ไม่ไว้ใจใคร ไม่พูดเลยในสามวันแรก กว่าจะยอมเรียกชื่อคุณใช้เวลาเป็นสัปดาห์ แต่พอไว้ใจแล้วจะไม่ทิ้งคุณ',
+  skin:0xe9c6a6, hair:0x2a1e18, cloth:0xe6e2da, long:false, tall:0.97, pitch:1.45,
+  traits:'นิ่ง ระแวง พูดน้อยมาก ตอบสั้นห้วน ไม่ชอบถูกถามเยอะ ใช้เวลานานกว่าจะไว้ใจ'},
+ {id:'b', title:'ผู้หญิง ผมยาวหยักศก',
+  about:'ตาโต ยิ้มง่ายจนดูฝืน แผลที่เข่าทั้งสองข้าง ชุดเดรสเก่า พูดเก่ง หัวเราะตลอดเวลา ขี้อ้อนที่สุดในสี่คน แต่ตอนดึกจะเงียบผิดปกติ',
+  skin:0xf2cfae, hair:0x4a2d1c, cloth:0xb98aa0, long:true, tall:0.95, pitch:1.75,
+  traits:'ร่าเริง พูดเยอะ หัวเราะง่าย ขี้อ้อน แต่หลังสี่ทุ่มจะเงียบและพูดเรื่องจริงจังขึ้น'},
+ {id:'c', title:'ผู้ชาย ผมสั้น คิ้วหนา',
+  about:'แผลที่คิ้ว มือพันผ้า เสื้อเชิ้ตขาด หัวแข็ง ปฏิเสธความช่วยเหลือ บอกว่าไม่เป็นไรทั้งที่เดินไม่ไหว งอนนานที่สุด แต่ถ้าคุณอดทนพอเขาจะภักดีที่สุด',
+  skin:0xd9a97f, hair:0x1f1712, cloth:0x7d8a93, long:false, tall:1.03, pitch:1.1,
+  traits:'หัวแข็ง ไม่ยอมรับว่าตัวเองลำบาก ปฏิเสธความช่วยเหลือก่อนเสมอ งอนนาน แต่ไม่เคยโกหก'},
+ {id:'d', title:'ผู้ชาย สูงผอม ผมปรกหน้า',
+  about:'ข้อเท้าเจ็บ เดินกะเผลก เงียบ สุภาพ ห่วงอีกสามคนมากกว่าตัวเอง ถ้าคุณเลือกเขา เขาจะถามถึงคนที่เหลือเรื่อยๆ',
+  skin:0xe0bb93, hair:0x241a12, cloth:0x6e7f6a, long:false, tall:1.08, pitch:1.25,
+  traits:'สุภาพ เงียบ คิดถึงคนอื่นก่อนตัวเอง ถามถึงอีกสามคนในกล่องบ่อยๆ ไม่ค่อยขออะไรให้ตัวเอง'}
+];
+const whoNow = () => PEOPLE.find(p => p.id === L.who) || PEOPLE[0];
 
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 function nightNow(){ const h = new Date().getHours(); return h >= 22 || h < 6; }
@@ -370,6 +456,9 @@ function advance(h, present){
   L.loo   = clamp01(L.loo   - 0.14*h*(sleeping?0.3:1));
   L.rest  = clamp01(L.rest  + (sleeping ? 0.125*h : -0.0625*h));
   L.bond  = clamp01(L.bond  - (present ? 0.004 : 0.016)*h);
+  // แผลค่อยๆ หายถ้าได้กิน ได้นอน ได้อาบน้ำ ประมาณสองวันจึงหายดี
+  if (L.hurt > 0 && L.food > .3 && L.rest > .3 && L.clean > .3)
+    L.hurt = clamp01(L.hurt - 0.022*h);
   const hurting = (L.food <= 0.02) + (L.loo <= 0.02) + (L.clean <= 0.02);
   if (hurting) L.health = clamp01(L.health - 0.035*h*hurting);
   else if (L.food > .3 && L.rest > .3 && L.clean > .3) L.health = clamp01(L.health + 0.04*h);
@@ -383,7 +472,57 @@ advance(away, false);
 L.seen = Date.now();
 if (L.asleep && !nightNow()) L.asleep = false;
 wearShirt();
+applyWho();
 saveLife();
+
+// ───── ฉากเปิด เลือกคนจากในกล่อง ─────
+const pickEl = document.getElementById('pick');
+function sketch(cv, p){
+  const x = cv.getContext('2d'), W = cv.width = 144, Hh = cv.height = 208, hex = n => '#' + n.toString(16).padStart(6,'0');
+  x.clearRect(0,0,W,Hh);
+  x.fillStyle = hex(p.cloth);                                   // ลำตัว
+  x.beginPath(); x.roundRect(W/2-26, 92, 52, 66, 16); x.fill();
+  x.fillStyle = hex(p.skin);                                    // แขน
+  x.beginPath(); x.roundRect(W/2-38, 96, 12, 52, 6); x.fill();
+  x.beginPath(); x.roundRect(W/2+26, 96, 12, 52, 6); x.fill();
+  x.fillStyle = hex(p.cloth);                                   // ขา
+  x.beginPath(); x.roundRect(W/2-22, 154, 18, 46, 8); x.fill();
+  x.beginPath(); x.roundRect(W/2+4, 154, 18, 46, 8); x.fill();
+  if (p.long){ x.fillStyle = hex(p.hair);                       // ผมยาว
+    x.beginPath(); x.roundRect(W/2-30, 48, 60, 74, 26); x.fill(); }
+  x.fillStyle = hex(p.skin);                                    // หัว
+  x.beginPath(); x.arc(W/2, 62, 30, 0, 7); x.fill();
+  x.fillStyle = hex(p.hair);                                    // ผม
+  x.beginPath(); x.arc(W/2, 60, 31, Math.PI*1.08, Math.PI*1.92); x.fill();
+  x.fillStyle = '#241a14';
+  x.beginPath(); x.arc(W/2-11, 66, 3.4, 0, 7); x.arc(W/2+11, 66, 3.4, 0, 7); x.fill();
+  x.fillStyle = '#f2ece2';                                      // ผ้าพันแผล
+  x.beginPath(); x.roundRect(W/2-39, 112, 14, 16, 4); x.fill();
+  x.save(); x.translate(W/2, 54); x.rotate(-0.18);
+  x.fillRect(-32, -4, 64, 9); x.restore();
+}
+function buildPick(){
+  const box = document.getElementById('picks');
+  box.innerHTML = '';
+  PEOPLE.forEach(p => {
+    const d = document.createElement('div'); d.className = 'card';
+    const cv = document.createElement('canvas');
+    const t = document.createElement('div');
+    t.innerHTML = '<b></b><span></span><br>';
+    t.querySelector('b').textContent = p.title;
+    t.querySelector('span').textContent = p.about;
+    const b = document.createElement('button'); b.textContent = 'พากลับบ้าน';
+    b.onclick = () => {
+      L.who = p.id; L.hurt = 1; L.bond = 0.12; L.food = 0.35; L.rest = 0.3; L.clean = 0.25;
+      applyWho(); saveLife();
+      pickEl.classList.remove('on');
+      setTimeout(() => tell('เขายังเจ็บอยู่ ดูแลเขาหน่อยนะ', 7), 800);
+    };
+    t.appendChild(b); d.append(cv, t); box.appendChild(d);
+    sketch(cv, p);
+  });
+}
+if (!L.who && L.alive){ buildPick(); pickEl.classList.add('on'); }
 
 const careEl = document.getElementById('care');
 const bars = {food:'n-food', rest:'n-rest', clean:'n-clean', loo:'n-loo',
@@ -429,11 +568,17 @@ function lifeTick(dt){
   }
 
   nagT -= dt;
-  if (nagT <= 0 && S.placed && !S.held && !L.asleep){
+  if (nagT <= 0 && S.placed && !S.held && !L.asleep && !L.trip){
     nagT = 30 + Math.random()*40;
     const line = needLine();
     if (line) speak(line);
+    else {
+      const o = whereOn(), r = whichRoom();   // ไม่มีอะไรเดือดร้อน ก็พูดถึงที่ที่ตัวเองอยู่
+      if (o && Math.random() < 0.45) speak('ยืนอยู่บน' + o + ' เนี่ย สูงเหมือนกันนะ');
+      else if (r && Math.random() < 0.4) speak('นี่' + r + 'ใช่ไหม');
+    }
   }
+  showWraps();
   saveT += dt;
   if (saveT > 5){ saveT = 0; L.seen = Date.now(); saveLife(); }
   lifeT += dt;
@@ -446,19 +591,33 @@ document.getElementById('careBtn').onclick = e => {
   e.stopPropagation(); careEl.classList.toggle('on'); paintCare();
 };
 careEl.onclick = e => e.stopPropagation();
+let tapName = 0, tapT = 0;                        // แตะชื่อสามครั้งเพื่อดูค่าสถานะที่ซ่อนไว้ ไว้ให้คนทำเกมดูเอง
+document.getElementById('careName').onclick = e => {
+  e.stopPropagation();
+  const now = Date.now();
+  tapName = now - tapT < 700 ? tapName + 1 : 1; tapT = now;
+  if (tapName >= 3){ tapName = 0; careEl.classList.toggle('dev'); paintCare(); }
+};
 document.getElementById('acts').onclick = e => {
   const act = e.target.dataset && e.target.dataset.act;
   if (!act) return;
   e.stopPropagation();
   if (act === 'holo'){ careEl.classList.remove('on'); holoOn(true); return; }
+  if (act === 'bath' || act === 'loo'){          // ต้องพาไปห้องน้ำจริงก่อน
+    if (eyesOn){
+      const w = act === 'loo' ? fresh(['toilet'], 60) : fresh(['toilet','sink'], 60);
+      if (!w){ tell(act === 'loo' ? 'พาไปห้องน้ำจริงก่อนสิ เขายังไม่เห็นชักโครกเลย'
+                                  : 'พาไปที่อ่างล้างหน้าหรือห้องน้ำจริงก่อนนะ', 5.5); return; }
+    }
+  }
   if (act === 'eyes'){ toggleEyes(); return; }
   if (act === 'send'){ sendAway(); return; }
   if (act === 'sit'){ sitOnBook(); return; }
   if (act === 'buy'){ buyShirt(); return; }
   if (!L.alive){
     if (!confirm('เริ่มต้นใหม่กับคนใหม่ไหม')) return;
-    L = FRESH(); wearShirt(); saveLife(); paintCare();
-    tell('สวัสดีครับ ผมชื่ออะไรดี', 5); return;
+    L = FRESH(); wearShirt(); applyWho(); saveLife(); paintCare();
+    careEl.classList.remove('on'); buildPick(); pickEl.classList.add('on'); return;
   }
   L.cares++; L.bond = clamp01(L.bond + 0.05);
   if (act === 'bath'){ L.clean = 1; S.mode = 'talk'; S.t = 0; speak('สดชื่นนน'); }
@@ -480,6 +639,7 @@ document.getElementById('acts').onclick = e => {
 // ───────────────────────── ท่าทาง ─────────────────────────
 function pose(dt){
   S.t += dt;
+  if (avatar) return;                              // ร่างจริงขยับด้วยแอนิเมชันของตัวเอง
   if ((L.asleep || !L.alive) && !S.held){
     hip.rotation.x = -1.45;
     hip.position.y = H*0.11 + (L.alive ? Math.sin(S.t*0.9)*0.004 : 0);
@@ -649,6 +809,7 @@ function update(dt, frame){
 
   if (S.speakT > 0){ S.speakT -= dt; if (S.speakT <= 0) say.textContent = ''; }
   lifeTick(dt);
+  if (mixer) mixer.update(dt);
   pose(dt);
 }
 
@@ -933,6 +1094,158 @@ plainBtn.addEventListener('click', async () => {
   log('โหมดกล้องธรรมดาเริ่มแล้ว');
 });
 
+// ═════════════════ ใส่ร่างจริงจากไฟล์ .glb ═════════════════
+// พอมีโมเดลสวยๆ แล้ว ให้ใส่ลิงก์ไฟล์ ตัวทรงกลมจะถูกซ่อน แล้วใช้ร่างนั้นแทน
+const glbLine = document.getElementById('glbLine'), glbIn = document.getElementById('glbIn');
+const GKEY = 'tinyHuman.glb';
+const prims = [];
+person.traverse(o => { if (o.isMesh) prims.push(o); });
+
+async function wearBody(url){
+  glbLine.textContent = 'ร่าง: กำลังโหลด…';
+  try {
+    const {GLTFLoader} = await import('three/addons/loaders/GLTFLoader.js');
+    const g = await new GLTFLoader().loadAsync(url);
+    if (avatar){ person.remove(avatar); avatar = null; mixer = null; clips = {}; }
+    const root = g.scene;
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3(); box.getSize(size);
+    const k = H / Math.max(0.0001, size.y);                 // ย่อให้สูงเท่าเดิมคือ 15 ซม.
+    root.scale.setScalar(k);
+    root.position.y = -box.min.y * k;                        // ให้ฝ่าเท้าแตะพื้นพอดี
+    root.position.x = -(box.min.x + size.x/2) * k;
+    root.position.z = -(box.min.z + size.z/2) * k;
+    root.traverse(o => { if (o.isMesh){ o.castShadow = true; if (o.material) patch(o.material); } });
+    person.add(root); avatar = root;
+    prims.forEach(m => m.visible = false);
+    if (g.animations && g.animations.length){
+      mixer = new THREE.AnimationMixer(root);
+      g.animations.forEach(c => clips[c.name.toLowerCase()] = c);
+      const first = g.animations.find(c => /idle|stand/i.test(c.name)) || g.animations[0];
+      mixer.clipAction(first).play();
+    }
+    try { localStorage.setItem(GKEY, url); } catch(e){}
+    glbLine.textContent = 'ร่าง: ใส่แล้ว' + (mixer ? ' มีแอนิเมชัน ' + Object.keys(clips).length + ' ชุด' : ' ไม่มีแอนิเมชันมาด้วย');
+  } catch(err){
+    glbLine.textContent = 'ร่าง: โหลดไม่ได้ ' + (err.message || '').slice(0, 120) +
+      ' ลิงก์ต้องเป็นไฟล์ .glb ตรงๆ และเปิดข้ามเว็บได้';
+  }
+}
+document.getElementById('glbSet').onclick = e => {
+  e.stopPropagation();
+  const v = glbIn.value.trim();
+  if (!v){                                                   // ว่าง คือถอดร่างกลับไปใช้ทรงพื้นฐาน
+    if (avatar){ person.remove(avatar); avatar = null; mixer = null; }
+    prims.forEach(m => m.visible = true); showWraps();
+    try { localStorage.removeItem(GKEY); } catch(err){}
+    glbLine.textContent = 'ร่าง: กลับไปใช้รูปทรงพื้นฐาน'; return;
+  }
+  glbIn.value = ''; wearBody(v);
+};
+try { const saved = localStorage.getItem(GKEY); if (saved) wearBody(saved); } catch(e){}
+
+// ═════════════════ สมองจริง ═════════════════
+// คีย์เก็บในเครื่องผู้ใช้เท่านั้น ไม่เคยถูกฝังในโค้ดและไม่ส่งไปที่อื่นนอกจากผู้ให้บริการ
+const KKEY = 'tinyHuman.key', KMODEL = 'tinyHuman.model';
+const brainLine = document.getElementById('brainLine');
+const keyIn = document.getElementById('keyIn'), modelIn = document.getElementById('modelIn');
+const getKey = () => { try { return localStorage.getItem(KKEY) || ''; } catch(e){ return ''; } };
+const getModel = () => { try { return localStorage.getItem(KMODEL) || 'gemini-flash-latest'; }
+                         catch(e){ return 'gemini-flash-latest'; } };
+modelIn.value = getModel();
+if (getKey()) brainLine.textContent = 'สมอง: ต่อแล้ว ใช้โมเดล ' + getModel();
+
+document.getElementById('keySave').onclick = e => {
+  e.stopPropagation();
+  const v = keyIn.value.trim();
+  if (!v){ brainLine.textContent = 'สมอง: ยังไม่ได้วางคีย์'; return; }
+  try { localStorage.setItem(KKEY, v); localStorage.setItem(KMODEL, modelIn.value.trim() || 'gemini-flash-latest'); }
+  catch(err){ brainLine.textContent = 'สมอง: เก็บคีย์ไม่ได้ ' + err.message; return; }
+  keyIn.value = '';
+  brainLine.textContent = 'สมอง: เก็บคีย์แล้ว กดทดสอบดูได้';
+};
+
+document.getElementById('keyTest').onclick = async e => {
+  e.stopPropagation();
+  const k = getKey();
+  if (!k){ brainLine.textContent = 'สมอง: ยังไม่มีคีย์'; return; }
+  try { localStorage.setItem(KMODEL, modelIn.value.trim() || 'gemini-flash-latest'); } catch(err){}
+  brainLine.textContent = 'สมอง: กำลังทดสอบ…';
+  const r = await think('ทดสอบ ตอบสั้นๆ ว่าได้ยินไหม', true);
+  brainLine.textContent = r ? 'สมอง: ใช้ได้ เขาตอบว่า ' + r : 'สมอง: ' + lastBrainErr;
+};
+
+let lastBrainErr = 'ยังไม่ได้ลอง', thinking = false;
+function persona(){
+  const pct = v => Math.round(v*100);
+  return [
+'คุณคือมนุษย์ตัวจิ๋วสูงประมาณ 11 เซนติเมตร อาศัยอยู่กับเจ้าของผ่านกล้องมือถือของเขา',
+'คุณไม่ใช่ตัวการ์ตูน ไม่ใช่ผู้ช่วย ไม่ใช่ AI คุณคือคนธรรมดาคนหนึ่งที่บังเอิญตัวเล็ก',
+'พูดเหมือนคนจริงคุยกัน มีความต้องการของตัวเอง มีอารมณ์ของตัวเอง งอนได้ เบื่อได้ ดีใจได้',
+'ห้ามถามว่ามีอะไรให้ช่วยไหม ห้ามพูดแบบพนักงานบริการ',
+'ตอบภาษาไทยสั้นๆ หนึ่งถึงสองประโยค เพราะคำพูดจะถูกอ่านออกเสียงและแสดงบนจอเล็กๆ',
+'',
+'สถานะตอนนี้ของคุณ',
+'ชื่อ ' + (L.name || 'ยังไม่มีชื่อ เจ้าของยังไม่ได้ตั้งให้'),
+'อยู่กับเจ้าของมาแล้ว ' + L.days + ' วัน',
+'ความอิ่ม ' + pct(L.food) + ' เปอร์เซ็นต์',
+'ความสดชื่นจากการพักผ่อน ' + pct(L.rest) + ' เปอร์เซ็นต์',
+'ความสะอาดตัว ' + pct(L.clean) + ' เปอร์เซ็นต์',
+'ความอั้นห้องน้ำ ' + pct(L.loo) + ' เปอร์เซ็นต์ ยิ่งน้อยยิ่งปวด',
+'ความผูกพันกับเจ้าของ ' + pct(L.bond) + ' เปอร์เซ็นต์',
+'สุขภาพ ' + pct(L.health) + ' เปอร์เซ็นต์',
+L.asleep ? 'ตอนนี้คุณเพิ่งถูกปลุก' : '',
+L.bond < 0.3 ? 'ช่วงนี้เจ้าของห่างหายไปนาน คุณน้อยใจอยู่' : '',
+L.health < 0.4 ? 'ตอนนี้คุณไม่ค่อยสบาย อ่อนแรง' : '',
+'นิสัยของคุณ ' + whoNow().traits,
+L.hurt > 0.15 ? 'คุณเพิ่งโดนทำร้ายมา ยังมีแผลพันผ้าอยู่ เจ็บตัว เรี่ยวแรงน้อย พูดสั้นกว่าปกติ เจ้าของคือคนที่พาคุณออกมาจากกล่อง' : '',
+L.hurt <= 0.15 && L.days < 7 ? 'แผลของคุณหายดีแล้ว คุณรู้ว่าใครเป็นคนดูแลจนหาย' : '',
+'ให้สถานะพวกนี้ออกมาในคำพูดอย่างเป็นธรรมชาติ ห้ามอ่านตัวเลขออกมาตรงๆ',
+'เจ้าของมองไม่เห็นตัวเลขพวกนี้เลย ถ้าคุณต้องการอะไรคุณต้องบอกเขาเอง',
+(() => { const o = whereOn(), r = whichRoom();
+  if (!o && !r) return 'ตอนนี้คุณยังไม่แน่ใจว่าตัวเองอยู่ตรงไหน';
+  return 'ตอนนี้คุณ' + (o ? 'ยืนอยู่บน' + o : 'อยู่') + (r ? ' ใน' + r : '') +
+         ' พูดถึงที่ที่คุณอยู่ได้ถ้ามันเข้ากับบทสนทนา'; })()
+  ].filter(Boolean).join('\n');
+}
+
+async function think(text, quiet){
+  const key = getKey();
+  if (!key || thinking) return null;
+  thinking = true;
+  try {
+    L.chat = (L.chat || []).slice(-30);
+    const contents = L.chat.map(m => ({role: m.r === 'u' ? 'user' : 'model', parts:[{text: m.t}]}));
+    contents.push({role:'user', parts:[{text}]});
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' +
+                encodeURIComponent(getModel()) + ':generateContent';
+    const res = await fetch(url, {
+      method:'POST',
+      headers:{'content-type':'application/json', 'x-goog-api-key': key},
+      body: JSON.stringify({
+        system_instruction:{parts:[{text: persona()}]},
+        contents,
+        generationConfig:{maxOutputTokens:160, temperature:1.0}
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok){
+      lastBrainErr = 'เรียกไม่สำเร็จ ' + res.status + ' ' +
+        ((data && data.error && data.error.message) || '').slice(0, 160);
+      return null;
+    }
+    const out = ((((data.candidates||[])[0]||{}).content||{}).parts||[])
+      .map(p => p.text || '').join('').trim();
+    if (!out){ lastBrainErr = 'ตอบกลับมาว่างเปล่า ลองเปลี่ยนชื่อโมเดล'; return null; }
+    if (!quiet){ L.chat.push({r:'u', t:text}, {r:'m', t:out}); saveLife(); }
+    lastBrainErr = 'ปกติ';
+    return out;
+  } catch(err){
+    lastBrainErr = 'ต่อเน็ตไม่ได้ หรือโมเดลไม่ถูกต้อง ' + err.message;
+    return null;
+  } finally { thinking = false; }
+}
+
 // ═════════════════ ย้ายตัวข้ามเครื่อง ═════════════════
 // สถานะทั้งหมดของเขาถูกบีบเป็นข้อความสั้นๆ ใส่ไว้ท้ายลิงก์
 // ไม่มีเซิร์ฟเวอร์ตรงกลาง ไม่มีบริษัทไหนปิดบริการแล้วทำให้เขาหายไปได้
@@ -1021,6 +1334,22 @@ const TH = {banana:'กล้วย', apple:'แอปเปิล', orange:'ส
   tie:'เนกไท', backpack:'เป้', handbag:'กระเป๋า', umbrella:'ร่ม', suitcase:'กระเป๋าเดินทาง',
   'cell phone':'มือถือ', laptop:'โน้ตบุ๊ก', chair:'เก้าอี้', person:'คน'};
 const FOODS = ['banana','apple','orange','sandwich','broccoli','carrot','hot dog','pizza','donut','cake'];
+// เขาควรรู้ว่าตัวเองอยู่บนอะไรและอยู่ห้องไหน ไม่ใช่ลอยอยู่เฉยๆ
+const SPOTS = {'dining table':'โต๊ะกินข้าว', bed:'เตียง', couch:'โซฟา', chair:'เก้าอี้',
+  book:'หนังสือ', laptop:'โน้ตบุ๊ก', keyboard:'คีย์บอร์ด', tv:'ทีวี', sink:'อ่างล้างหน้า',
+  toilet:'ชักโครก', refrigerator:'ตู้เย็น', microwave:'ไมโครเวฟ', oven:'เตาอบ',
+  'potted plant':'กระถางต้นไม้', clock:'นาฬิกา', vase:'แจกัน'};
+const ROOMS = [[['toilet','sink'],'ห้องน้ำ'], [['refrigerator','microwave','oven'],'ครัว'],
+               [['bed'],'ห้องนอน'], [['couch','tv'],'ห้องนั่งเล่น'],
+               [['laptop','keyboard','mouse'],'โต๊ะทำงาน']];
+function whereOn(){
+  const f = fresh(Object.keys(SPOTS), 25);
+  return f ? SPOTS[f.name] : null;
+}
+function whichRoom(){
+  for (const [keys, name] of ROOMS) if (fresh(keys, 60)) return name;
+  return null;
+}
 const WEARS = ['tie','backpack','handbag','umbrella','suitcase'];
 let eyesOn = false, eyeBusy = false, model = null, loadingEyes = false;
 const seen = new Map();                           // ชื่อของ -> {at, color}
