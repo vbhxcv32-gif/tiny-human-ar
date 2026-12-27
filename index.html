@@ -58,6 +58,14 @@
   #log{font-size:.78rem;color:#9b8c7c;white-space:pre-wrap;word-break:break-word}
 
   /* ---- แผงดูแล ---- */
+  #chatBar{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
+           display:none;gap:7px;pointer-events:auto}
+  #chatBar.on{display:flex}
+  #chatIn{flex:1;min-width:0;font:inherit;font-size:.9rem;padding:12px;border:0;border-radius:12px;
+          background:rgba(24,19,14,.94);color:var(--ink)}
+  #chatBar button{font:inherit;font-size:.9rem;padding:12px 14px;border:0;border-radius:12px;
+                  background:var(--accent);color:#1a1209;font-weight:600}
+  #chatMic{background:#3a332c !important;color:var(--ink) !important}
   #doWrap{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
           display:none;justify-content:center;pointer-events:auto}
   #doWrap.on{display:flex}
@@ -106,7 +114,8 @@
     <li>แตะที่ตัวเขาเพื่ออุ้มขึ้น แตะอีกครั้งเพื่อปล่อย</li>
     <li>ปุ่มขนมจะวางของกินตรงวงกลม เขาจะเดินไปหาเอง</li>
     <li>ลากนิ้วไปมาบนหัวเขาเพื่อลูบหัว</li>
-    <li>ปุ่มพูดคุยสั่งท่าได้ เช่น นั่งสิ กระโดดสิ โบกมือหน่อย หมุนตัว ยืดเส้น นอน ยืน</li>
+    <li>ปุ่มพูดคุยเปิดช่องพิมพ์ สั่งท่าได้ เช่น นั่งสิ กระโดดสิ โบกมือหน่อย หมุนตัว ยืดเส้น นอน ยืน</li>
+    <li>ถ้าอยากพูดด้วยเสียง ต้องเปิดหน้านี้ในแอป Chrome จริงๆ ไม่ใช่หน้าต่างที่เด้งมาจากแอปอื่น</li>
   </ul>
   <button id="go" disabled>กำลังตรวจสอบเครื่อง…</button>
   <button id="plain">ใช้กล้องธรรมดาแทน</button>
@@ -167,6 +176,11 @@
     <button id="hBig">ขยาย</button>
     <button id="hSmall">ย่อ</button>
     <button id="hOut">ออก</button>
+  </div>
+  <div id="chatBar">
+    <input id="chatIn" placeholder="พิมพ์คุยกับเขา หรือสั่งท่า เช่น นั่งสิ" autocomplete="off">
+    <button id="chatMic" title="พูด">🎤</button>
+    <button id="chatGo">ส่ง</button>
   </div>
   <div id="doWrap"><button id="doBtn"></button></div>
   <div id="bar">
@@ -766,7 +780,8 @@ addEventListener('visibilitychange', () => { L.seen = Date.now(); saveLife(); })
 
 // ───── ปุ่มดูแล ─────
 document.getElementById('careBtn').onclick = e => {
-  e.stopPropagation(); careEl.classList.toggle('on'); paintCare();
+  e.stopPropagation(); chatBar.classList.remove('on');
+  careEl.classList.toggle('on'); paintCare();
 };
 careEl.onclick = e => e.stopPropagation();
 let tapName = 0, tapT = 0;                        // แตะชื่อสามครั้งเพื่อดูค่าสถานะที่ซ่อนไว้ ไว้ให้คนทำเกมดูเอง
@@ -1261,26 +1276,44 @@ document.getElementById('reset').onclick = e => {
 
 // ───────────────────────── เสียงพูด ─────────────────────────
 const micBtn = document.getElementById('mic');
+const chatBar = document.getElementById('chatBar'), chatIn = document.getElementById('chatIn');
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
-if (!SR) micBtn.style.display = 'none';
+if (!SR) document.getElementById('chatMic').style.display = 'none';
+
+// ส่งข้อความถึงเขา ไม่ว่าจะมาจากการพิมพ์หรือการพูด
+async function saidToHim(text){
+  text = (text || '').trim();
+  if (!text) return;
+  tell('คุณ: ' + text, 2.5);
+  if (tryPose(text)) return;
+  speak(await brain(text));
+}
+chatBar.addEventListener('click', e => e.stopPropagation());
+document.getElementById('chatGo').onclick = e => {
+  e.stopPropagation(); const t = chatIn.value; chatIn.value = ''; saidToHim(t);
+};
+chatIn.addEventListener('keydown', e => {
+  if (e.key === 'Enter'){ const t = chatIn.value; chatIn.value = ''; saidToHim(t); }
+});
 micBtn.onclick = e => {
+  e.stopPropagation();
+  careEl.classList.remove('on');
+  chatBar.classList.toggle('on');
+  if (chatBar.classList.contains('on')) chatIn.focus();
+};
+document.getElementById('chatMic').onclick = e => {
   e.stopPropagation();
   if (!SR) return;
   if (rec){ rec.stop(); return; }
   rec = new SR();
   rec.lang = 'th-TH'; rec.interimResults = false; rec.maxAlternatives = 1;
-  micBtn.classList.add('hot'); micBtn.textContent = 'ฟังอยู่…';
-  rec.onresult = async ev => {
-    const text = ev.results[0][0].transcript;
-    tell('คุณ: ' + text, 2.5);
-    if (tryPose(text)) return;
-    speak(await brain(text));
-  };
-  rec.onerror = ev => tell('ไมค์มีปัญหา: ' + (ev.error || 'ไม่ได้ยินเลย') +
-    ' ใช้ปุ่มสั่งท่าในแผงดูแลแทนได้', 5);
-  rec.onend = () => { rec = null; micBtn.classList.remove('hot'); micBtn.textContent = 'พูดคุย'; };
-  rec.start();
+  tell('กำลังฟัง…', 3);
+  rec.onresult = ev => saidToHim(ev.results[0][0].transcript);
+  rec.onerror = ev => tell('ไมค์ใช้ไม่ได้ (' + (ev.error || 'ไม่ทราบสาเหตุ') +
+    ') พิมพ์ในช่องแทนได้เลย ถ้าอยากใช้เสียงต้องเปิดหน้านี้ในแอป Chrome จริงๆ', 8);
+  rec.onend = () => { rec = null; };
+  try { rec.start(); } catch(err){ rec = null; tell('เริ่มฟังไม่ได้ พิมพ์เอาก็ได้', 4); }
 };
 
 // ───────────────────────── เริ่มเซสชัน AR ─────────────────────────
