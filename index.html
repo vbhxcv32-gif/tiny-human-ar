@@ -57,6 +57,11 @@
   #log{font-size:.78rem;color:#9b8c7c;white-space:pre-wrap;word-break:break-word}
 
   /* ---- แผงดูแล ---- */
+  #doWrap{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
+          display:none;justify-content:center;pointer-events:auto}
+  #doWrap.on{display:flex}
+  #doBtn{font:inherit;font-size:.95rem;padding:13px 22px;border:0;border-radius:999px;
+         background:var(--accent);color:#1a1209;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45)}
   #care{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
         background:rgba(18,13,9,.9);border-radius:16px;padding:14px;display:none;pointer-events:auto;
         backdrop-filter:blur(10px)}
@@ -123,11 +128,6 @@
     <div class="need hide"><span>ผูกพัน</span><div class="b"><i id="n-bond"></i></div></div>
     <div class="need hide"><span>สุขภาพ</span><div class="b"><i id="n-health"></i></div></div>
     <div id="acts">
-      <button data-act="bath">อาบน้ำ</button>
-      <button data-act="loo">พาเข้าห้องน้ำ</button>
-      <button data-act="sleep">พาเข้านอน</button>
-      <button data-act="dress">เปลี่ยนเสื้อ</button>
-      <button data-act="play">เล่นด้วย</button>
       <button data-act="eyes">เปิดตาจริง</button>
       <button data-act="sit">นั่งบนหนังสือ</button>
       <button data-act="buy">ซื้อเสื้อใหม่</button>
@@ -155,6 +155,7 @@
     <button id="hSmall">ย่อ</button>
     <button id="hOut">ออก</button>
   </div>
+  <div id="doWrap"><button id="doBtn"></button></div>
   <div id="bar">
     <button id="careBtn">ดูแล</button>
     <button id="snack">ให้ขนม</button>
@@ -242,6 +243,23 @@ shadowPlane.rotation.x = -Math.PI/2;
 shadowPlane.receiveShadow = true;
 shadowPlane.visible = false;
 scene.add(shadowPlane);
+
+// เงาสัมผัสพื้นใต้เท้า ทำให้เขาดูแตะพื้นจริง ไม่ลอย
+const blobCv = document.createElement('canvas'); blobCv.width = blobCv.height = 128;
+{
+  const c = blobCv.getContext('2d');
+  const g = c.createRadialGradient(64, 64, 2, 64, 64, 62);
+  g.addColorStop(0, 'rgba(0,0,0,0.75)'); g.addColorStop(0.45, 'rgba(0,0,0,0.34)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+}
+const blobTex = new THREE.CanvasTexture(blobCv);
+const blob = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI/2),
+  new THREE.MeshBasicMaterial({map: blobTex, transparent: true, depthWrite: false})
+);
+blob.renderOrder = -1; blob.visible = false;
+scene.add(blob);
 
 // ───────────────────────── วงเล็งจากการตรวจจับพื้น ─────────────────────────
 const reticle = new THREE.Mesh(
@@ -387,7 +405,7 @@ const FRESH = () => ({
   name:'', born:Date.now(), seen:Date.now(), alive:true, gone:0,
   food:.85, rest:.85, clean:.85, loo:.85, bond:.2, health:1,
   shirt:0, shirtColor:0, chat:[], asleep:false, cares:0, meals:0, days:0, bought:0, trip:0,
-  who:'', hurt:1, trust:0.15, talky:0.3, rough:0
+  who:'', hurt:1, trust:0.15, talky:0.3, rough:0, job:null, want:''
 });
 let L = FRESH();
 try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(), JSON.parse(raw)); } catch(e){}
@@ -565,10 +583,63 @@ function needLine(){
   return null;
 }
 
+// ───── กิจวัตรที่กินเวลาจริง ─────
+// ไม่มีปุ่มกดแล้วได้ผลทันที เขาต้องเอ่ยปากขอเอง เราต้องพาไปที่จริง แล้วรอจริง
+const JOBS = {
+  loo:  {sec: 50,  need:['toilet'],        ask:'พาเขาเข้าห้องน้ำ',
+         start:'เขาเข้าห้องน้ำอยู่ รอแป๊บนะ', want:'ต้องเห็นชักโครกจริงก่อน พาไปห้องน้ำแล้วส่องกล้องให้เห็น',
+         done:() => { L.loo = 1; return 'โล่งแล้ว ขอบคุณที่พามานะ'; }},
+  bath: {sec: 170, need:['sink','toilet'], ask:'พาเขาไปอาบน้ำ',
+         start:'เขากำลังอาบน้ำ', want:'ต้องเห็นอ่างหรือชักโครกจริงก่อน พาไปห้องน้ำแล้วส่องกล้องให้เห็น',
+         done:() => { L.clean = 1; L.rest = clamp01(L.rest + 0.05); return 'สบายตัวขึ้นเยอะเลย'; }},
+};
+const doWrap = document.getElementById('doWrap'), doBtn = document.getElementById('doBtn');
+function jobLeft(){ return L.job ? Math.max(0, (L.job.end - Date.now())/1000) : 0; }
+function finishJob(){
+  const j = JOBS[L.job.k]; L.job = null;
+  person.visible = S.placed; L.want = '';
+  saveLife();
+  speak(j.done());
+}
+function startJob(k){
+  const j = JOBS[k];
+  if (eyesOn && !fresh(j.need, 45)){ tell(j.want, 6); return; }
+  if (!eyesOn){ tell('เปิดตาจริงในแผงดูแลก่อนนะ เขาจะได้รู้ว่าพามาถึงจริงหรือยัง', 6); return; }
+  L.job = {k, end: Date.now() + j.sec*1000}; L.want = ''; L.asleep = false;
+  if (k === 'loo') person.visible = false; else { S.mode = 'sit'; S.t = 0; }
+  doWrap.classList.remove('on');
+  saveLife();
+  tell(j.start, 4);
+}
+doBtn.onclick = e => { e.stopPropagation(); if (L.want) startJob(L.want); };
+if (L.job && jobLeft() <= 0) finishJob();        // จบไปแล้วระหว่างปิดหน้าเว็บ
+
 let lifeT = 0, nagT = 25, awakeFor = 90;   // วินาทีที่ห้ามหลับ กันไม่ให้เพิ่งวางก็ล้มนอนเลย
 function lifeTick(dt){
   advance(dt/3600, true);
   if (awakeFor > 0) awakeFor -= dt;
+
+  // กำลังทำกิจวัตรอยู่ ต้องรอเวลาจริง ไม่มีทางลัด
+  if (L.job){
+    const left = jobLeft();
+    if (left <= 0){ finishJob(); }
+    else {
+      const m = Math.floor(left/60), sec = Math.floor(left%60);
+      hint.textContent = JOBS[L.job.k].start + ' เหลืออีก ' + m + ':' + String(sec).padStart(2,'0');
+      doWrap.classList.remove('on');
+      return;
+    }
+  }
+
+  // เขาเอ่ยปากขออะไรไว้ ปุ่มพาไปถึงจะโผล่ ไม่มีเมนูสั่งได้เองตลอดเวลา
+  if (!L.job && L.want && JOBS[L.want] && S.placed){
+    doBtn.textContent = JOBS[L.want].ask;
+    doWrap.classList.add('on');
+  } else doWrap.classList.remove('on');
+  if (L.loo < 0.3 && !L.job) L.want = 'loo';
+  else if (L.clean < 0.3 && !L.job) L.want = L.want === 'loo' ? 'loo' : 'bath';
+  else if (L.want && L.loo > 0.5 && L.clean > 0.5) L.want = '';
+
   if (L.asleep){ if (!nightNow() && L.rest > 0.95) { L.asleep = false; tell('อรุณสวัสดิ์ครับ', 3); } }
   else if (awakeFor <= 0 && nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
   if (S.placed && !S.held) hint.textContent = L.asleep ? 'เขาหลับอยู่ แตะที่ตัวเขาเพื่อปลุก'
@@ -815,6 +886,15 @@ function update(dt, frame){
   }
 
   shadowPlane.position.set(person.position.x, S.groundY + 0.0005, person.position.z);
+  // เงาใต้เท้า เล็กและเข้มตอนยืนติดพื้น จางและกว้างตอนถูกอุ้มลอย
+  if (person.visible){
+    const up = Math.max(0, person.position.y - S.groundY);
+    const k = 1 + up*6;
+    blob.visible = true;
+    blob.position.set(person.position.x, S.groundY + 0.0012, person.position.z);
+    blob.scale.set(H*0.95*k, 1, H*0.72*k);
+    blob.material.opacity = Math.max(0.05, 0.9 / (1 + up*22));
+  } else blob.visible = false;
   sun.target.position.copy(person.position);
   sun.target.updateMatrixWorld();
   sun.position.copy(person.position).addScaledVector(sunDir, 0.6);
@@ -899,6 +979,7 @@ renderer.setAnimationLoop((time, frame) => {
 
 // ───────────────────────── การแตะหน้าจอ ─────────────────────────
 function tap(){
+  if (L.job){ tell(JOBS[L.job.k].start + ' อย่าเพิ่งไปกวนเขา', 3.5); return; }
   if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
   if (!S.placed){
     // ไม่มี hit-test ก็วางไว้ข้างหน้ากล้องครึ่งเมตร ต่ำลงมาหน่อยให้เหมือนวางบนโต๊ะ
@@ -1212,6 +1293,9 @@ function persona(){
 L.asleep ? 'ตอนนี้คุณเพิ่งถูกปลุก' : '',
 L.bond < 0.3 ? 'ช่วงนี้เจ้าของห่างหายไปนาน คุณน้อยใจอยู่' : '',
 L.health < 0.4 ? 'ตอนนี้คุณไม่ค่อยสบาย อ่อนแรง' : '',
+(L.job ? 'ตอนนี้คุณกำลัง' + (L.job.k === 'bath' ? 'อาบน้ำอยู่' : 'อยู่ในห้องน้ำ') + ' ตอบสั้นๆ แบบคนที่กำลังติดธุระ' : ''),
+(L.want === 'loo' ? 'ตอนนี้คุณปวดห้องน้ำ และยังไม่มีใครพาไป' :
+ L.want === 'bath' ? 'ตอนนี้คุณอยากอาบน้ำ และยังไม่มีใครพาไป' : ''),
 'นิสัยตั้งต้นของคุณ ' + whoNow().traits,
 // นิสัยที่ขยับมาแล้วจากการถูกเลี้ยงดู ส่วนนี้ทับนิสัยตั้งต้นได้
 (L.trust > 0.75 ? 'ตอนนี้คุณไว้ใจเจ้าของเต็มที่แล้ว เปิดใจ พูดตรงๆ เรียกเขาด้วยความสนิทสนม'
