@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>มนุษย์จิ๋ว AR</title>
 <style>
-  :root{--ink:#f4ece2;--bg:#15110d;--accent:#e2a06a}
+  :root{--ink:#f4ece2;--bg:#15110d;--accent:#e2a06a;
+        --paper:#f7f2e9;--paper2:#efe6d6;--dark:#1e1a15;--mute:#6e6459;
+        --clay:#c06a42;--line:#e8dcc8;--glass:rgba(22,16,10,.55);--gline:rgba(246,231,210,.14)}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--ink);
        font-family:"Noto Sans Thai",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
@@ -13,28 +15,29 @@
 
   /* ---- หน้าเริ่มต้น (นอกโหมด AR) ---- */
   #intro{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;
-         gap:18px;padding:28px;overflow:auto}
+         gap:18px;padding:28px;overflow:auto;background:var(--paper);color:var(--dark)}
   h1{font-size:1.35rem;margin:0}
-  p{margin:0;line-height:1.65;color:#c7b6a4;font-size:.92rem}
-  #go{font:inherit;font-size:1rem;padding:15px;border:0;border-radius:14px;
-      background:var(--accent);color:#1a1209;font-weight:600}
-  #go:disabled{background:#4a4038;color:#9b8c7c}
-  #plain,#peek{font:inherit;font-size:.95rem;padding:13px;border:0;border-radius:14px;
-               background:#3a332c;color:var(--ink)}
-  ul{margin:0;padding-left:1.1em;color:#c7b6a4;font-size:.88rem;line-height:1.8}
+  p{margin:0;line-height:1.75;color:var(--mute);font-size:.92rem}
+  #go{font:inherit;font-size:1rem;padding:16px;border:0;border-radius:20px;
+      background:var(--clay);color:#fff8f1;font-weight:600}
+  #go:disabled{background:#e4dac9;color:#9a9084}
+  #plain,#peek{font:inherit;font-size:.95rem;padding:14px;border:1.5px solid #d9c9af;border-radius:20px;
+               background:#fbf7ef;color:var(--dark)}
+  ul{margin:0;padding-left:1.1em;color:var(--mute);font-size:.88rem;line-height:1.9}
 
   /* ---- ฉากเปิด เลือกคนจากในกล่อง ---- */
-  #pick{position:fixed;inset:0;z-index:70;background:#120d09;overflow:auto;padding:26px 20px 34px;display:none}
+  #pick{position:fixed;inset:0;z-index:70;background:var(--paper2);color:var(--dark);
+        overflow:auto;padding:26px 20px 34px;display:none}
   #pick.on{display:block}
   #pick h1{margin:0 0 10px}
   #pick .lead{margin-bottom:20px}
-  .card{display:flex;gap:14px;align-items:flex-start;background:#1d1711;border-radius:16px;
-        padding:14px;margin-bottom:12px;border:1px solid #2c2419}
-  .card canvas{flex:0 0 72px;width:72px;height:104px;background:#15100b;border-radius:10px}
+  .card{display:flex;gap:14px;align-items:flex-start;background:#fbf7ef;border-radius:22px;
+        padding:14px;margin-bottom:12px;border:1px solid #e0d2bb}
+  .card canvas{flex:0 0 72px;width:72px;height:104px;background:#ede2ce;border-radius:14px}
   .card b{display:block;font-size:.95rem;margin-bottom:4px}
-  .card span{font-size:.82rem;color:#c7b6a4;line-height:1.6}
-  .card button{margin-top:9px;font:inherit;font-size:.85rem;padding:9px 16px;border:0;
-               border-radius:999px;background:var(--accent);color:#1a1209;font-weight:600}
+  .card span{font-size:.82rem;color:var(--mute);line-height:1.7}
+  .card button{margin-top:9px;font:inherit;font-size:.85rem;padding:10px 18px;border:0;
+               border-radius:999px;background:var(--clay);color:#fff8f1;font-weight:600}
 
   /* ---- ชั้นควบคุมระหว่างอยู่ในโหมด AR ---- */
   #overlay{position:fixed;inset:0;display:none;pointer-events:none;z-index:2}
@@ -43,9 +46,11 @@
         font-size:.85rem;padding:10px;text-shadow:0 1px 6px #000}
   #bar{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);
        display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 14px;pointer-events:auto}
-  #bar button{font:inherit;font-size:.9rem;padding:12px 16px;border:0;border-radius:999px;
-              background:rgba(20,15,10,.72);color:var(--ink);backdrop-filter:blur(8px)}
-  #bar button.hot{background:var(--accent);color:#1a1209}
+  #bar button{font:inherit;font-size:.9rem;min-height:48px;padding:12px 18px;border:1px solid var(--gline);
+              border-radius:20px;background:var(--glass);color:var(--ink);backdrop-filter:blur(10px)}
+  #bar button:active{transform:scale(.97)}
+  #bar button.hot{background:var(--accent);color:#241a0e;border-color:transparent;
+                  box-shadow:0 8px 20px rgba(12,7,3,.4)}
   #say{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
        text-align:center;font-size:.95rem;text-shadow:0 1px 8px #000;min-height:1.4em}
 
@@ -61,19 +66,22 @@
   #chatBar{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
            display:none;gap:7px;pointer-events:auto}
   #chatBar.on{display:flex}
-  #chatIn{flex:1;min-width:0;font:inherit;font-size:.9rem;padding:12px;border:0;border-radius:12px;
-          background:rgba(24,19,14,.94);color:var(--ink)}
-  #chatBar button{font:inherit;font-size:.9rem;padding:12px 14px;border:0;border-radius:12px;
-                  background:var(--accent);color:#1a1209;font-weight:600}
-  #chatMic{background:#3a332c !important;color:var(--ink) !important}
+  #chatIn{flex:1;min-width:0;font:inherit;font-size:.9rem;min-height:48px;padding:13px 15px;
+          border:1px solid var(--gline);border-radius:18px;
+          background:rgba(24,19,14,.9);color:var(--ink)}
+  #chatBar button{font:inherit;font-size:.9rem;min-height:48px;padding:12px 16px;border:0;border-radius:18px;
+                  background:var(--accent);color:#241a0e;font-weight:600}
+  #chatMic{background:var(--glass) !important;color:var(--ink) !important;
+           border:1px solid var(--gline) !important}
   #doWrap{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
           display:none;justify-content:center;pointer-events:auto}
   #doWrap.on{display:flex}
-  #doBtn{font:inherit;font-size:.95rem;padding:13px 22px;border:0;border-radius:999px;
-         background:var(--accent);color:#1a1209;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+  #doBtn{font:inherit;font-size:.95rem;min-height:52px;padding:14px 24px;border:0;border-radius:999px;
+         background:var(--accent);color:#241a0e;font-weight:600;box-shadow:0 10px 26px rgba(12,7,3,.45)}
   #care{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 86px);
-        background:rgba(18,13,9,.9);border-radius:16px;padding:14px;display:none;pointer-events:auto;
-        backdrop-filter:blur(10px)}
+        background:rgba(18,13,9,.88);border:1px solid var(--gline);
+        border-radius:24px;padding:16px;display:none;pointer-events:auto;
+        backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(12,7,3,.45)}
   #care.on{display:block}
   #care h2{margin:0 0 10px;font-size:.95rem;font-weight:600}
   .need{display:grid;grid-template-columns:3.8rem 1fr;align-items:center;gap:8px;margin:5px 0;font-size:.78rem}
@@ -83,8 +91,10 @@
   .need.hide{display:none}
   #care.dev .need.hide{display:grid}
   #acts,#acts2{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
-  #acts button,#acts2 button{font:inherit;font-size:.82rem;padding:9px 12px;border:0;border-radius:999px;
-                background:#3a332c;color:var(--ink)}
+  #acts button,#acts2 button{font:inherit;font-size:.82rem;min-height:44px;padding:10px 15px;
+                border:1px solid var(--gline);border-radius:999px;
+                background:rgba(246,231,210,.1);color:var(--ink)}
+  #acts button:active,#acts2 button:active{transform:scale(.97)}
   #eyeLine,#brainLine,#glbLine,#handLine{margin-top:9px;font-size:.74rem;color:#9b8c7c}
   #holo{position:fixed;inset:0;background:#000;z-index:60;display:none}
   #holo.on{display:block}
@@ -266,6 +276,11 @@ const sc = sun.shadow.camera;
 sc.near = 0.05; sc.far = 4; sc.left = sc.bottom = -0.6; sc.right = sc.top = 0.6;
 scene.add(sun, sun.target);
 
+// ไฟขอบจากด้านหลัง ทำให้ริมตัวเขาสว่าง หลุดออกจากพื้นหลัง ไม่ดูเหมือนสติกเกอร์
+const rim = new THREE.DirectionalLight(0xdfe8ff, 0.55);
+rim.position.set(-0.6, 0.45, -0.8);
+scene.add(rim, rim.target);
+
 // พื้นรับเงา โปร่งใสทั้งหมด เห็นเฉพาะเงาที่ตกลงมา
 const shadowPlane = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
@@ -343,8 +358,8 @@ function patch(m){
 }
 
 // ───────────────────────── สร้างตัวละครจากรูปทรงพื้นฐาน ─────────────────────────
-const SKIN = 0xf0c7a0, CLOTH = 0x5b7fa6, HAIR = 0x3b2a20, SHOE = 0x4a3b30;
-const mat = c => patch(new THREE.MeshStandardMaterial({color:c, roughness:0.75, metalness:0.0}));
+const SKIN = 0xedc79c, CLOTH = 0x7e8f72, HAIR = 0x241a12, SHOE = 0x4a3b30;
+const mat = c => patch(new THREE.MeshStandardMaterial({color:c, roughness:0.62, metalness:0.0}));
 function piece(geo, color, x, y, z){
   const m = new THREE.Mesh(geo, mat(color));
   m.position.set(x, y, z); m.castShadow = true; return m;
@@ -576,7 +591,7 @@ try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(),
 let saveT = 0;
 function saveLife(){ try { localStorage.setItem(KEY, JSON.stringify(L)); } catch(e){} }
 
-const SHIRTS = [0x5b7fa6, 0x8a6a9c, 0x6f9a74, 0xb0745f, 0x4a5568];
+const SHIRTS = [0x7e8f72, 0x6e7d93, 0xb5886a, 0x9c6a7e, 0x4a5568];
 const clothMats = [];
 person.traverse(o => {
   if (o.isMesh && o.material && o.material.color && o.material.color.getHex() === CLOTH)
@@ -2183,7 +2198,7 @@ function buyShirt(){
   if (!eyesOn){ tell('เปิดตาจริงก่อน แล้วพาไปส่องเสื้อผ้าจริงๆ', 4.5); return; }
   const f = fresh(WEARS, 120);
   if (!f){ tell('ยังไม่เห็นเสื้อผ้าหรือกระเป๋าจริงเลย ส่องกล้องไปที่ของก่อน', 5.5); return; }
-  L.shirt = -1; L.shirtColor = f.color || 0x5b7fa6; wearShirt();
+  L.shirt = -1; L.shirtColor = f.color || 0x7e8f72; wearShirt();
   L.bought = (L.bought || 0) + 1;
   L.bond = clamp01(L.bond + 0.08); L.cares++;
   saveLife(); paintCare();
