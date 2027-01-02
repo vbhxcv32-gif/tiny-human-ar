@@ -2203,6 +2203,10 @@ function startPeek(){
   occBtn.style.display = 'none';
   camEl.classList.remove('on');
   person.position.set(0, 0, 0); S.groundY = 0; S.placed = true;
+  S.held = false; S.onHand = false; S.pinched = false; S.vel = 0; S.target = null;
+  orbit.a = 0; orbit.b = 0;
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
   person.visible = true; shadowPlane.visible = true;
   hint.textContent = 'ลากเพื่อหมุนดูรอบตัว แตะที่ตัวเขาเพื่ออุ้ม';
   const cv = renderer.domElement;
@@ -2225,9 +2229,12 @@ function startPeek(){
   tell('นี่คือตัวเขา ลากเพื่อหมุนดู', 5);
 }
 function aimPeek(){
-  const r = 0.38, mid = person.position.y + H*(L.asleep || !L.alive ? 0.12 : 0.45);
-  camera.position.set(Math.sin(orbit.a)*r, mid + orbit.b*0.25, Math.cos(orbit.a)*r);
-  camera.lookAt(0, mid, 0);
+  const r = 0.38, p = person.position;
+  const mid = p.y + H*(L.asleep || !L.alive ? 0.12 : 0.45);
+  camera.position.set(p.x + Math.sin(orbit.a)*r, mid + orbit.b*0.25, p.z + Math.cos(orbit.a)*r);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(p.x, mid, p.z);
+  camera.updateMatrixWorld();
 }
 document.getElementById('peek').addEventListener('click', e => { e.stopPropagation(); startPeek(); });
 if (/[?&]test\b/.test(location.search)) setTimeout(startPeek, 400);
