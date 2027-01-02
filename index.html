@@ -383,17 +383,17 @@ neck.add(neckCol);
 const eyes = [];
 for (const sx of [-1, 1]){
   const g = new THREE.Group();
-  g.position.set(sx*H*0.052, H*0.012, H*0.108);
-  const white = piece(new THREE.SphereGeometry(H*0.028, 12, 10), 0xfbf6f0, 0, 0, 0);
+  g.position.set(sx*H*0.055, H*0.008, H*0.104);
+  const white = piece(new THREE.SphereGeometry(H*0.033, 12, 10), 0xfbf6f0, 0, 0, 0);
   white.scale.set(1, 0.92, 0.62);
-  const iris = piece(new THREE.SphereGeometry(H*0.015, 12, 10), 0x3d2a1c, 0, 0, H*0.016);
+  const iris = piece(new THREE.SphereGeometry(H*0.018, 12, 10), 0x3d2a1c, 0, 0, H*0.018);
   iris.scale.set(1, 1, 0.5);
-  const pupil = piece(new THREE.SphereGeometry(H*0.0072, 8, 8), 0x140d08, 0, 0, H*0.022);
+  const pupil = piece(new THREE.SphereGeometry(H*0.009, 8, 8), 0x140d08, 0, 0, H*0.025);
   pupil.scale.set(1, 1, 0.4);
-  const spark = piece(new THREE.SphereGeometry(H*0.004, 6, 6), 0xffffff, H*0.005, H*0.006, H*0.024);
+  const spark = piece(new THREE.SphereGeometry(H*0.005, 6, 6), 0xffffff, H*0.007, H*0.009, H*0.028);
   // เปลือกตา หมุนลงมาปิดเวลากะพริบ
   const lid = new THREE.Group(); lid.position.set(0, 0, 0);
-  const lidMesh = piece(new THREE.SphereGeometry(H*0.0295, 12, 8, 0, Math.PI*2, 0, Math.PI*0.5), SKIN, 0, 0, 0);
+  const lidMesh = piece(new THREE.SphereGeometry(H*0.0345, 12, 8, 0, Math.PI*2, 0, Math.PI*0.5), SKIN, 0, 0, 0);
   lidMesh.scale.set(1, 1, 0.66); lid.add(lidMesh);
   lid.rotation.x = -0.62;                            // ลืมตา
   g.add(white, iris, pupil, spark, lid);
@@ -408,7 +408,7 @@ const mouth = piece(new THREE.BoxGeometry(H*0.042, H*0.008, H*0.01), 0x9c5b4e, 0
 head.add(mouth);
 // ผมหน้าม้า ให้ผมมีความหนา ไม่ใช่หมวกเกลี้ยง
 for (const [fx, fr] of [[-0.085, 0.3], [-0.03, -0.12], [0.03, 0.12], [0.085, -0.3]]){
-  const f = piece(new THREE.BoxGeometry(H*0.062, H*0.075, H*0.03), HAIR, fx*H, H*0.072, H*0.097);
+  const f = piece(new THREE.BoxGeometry(H*0.058, H*0.05, H*0.028), HAIR, fx*H, H*0.088, H*0.099);
   f.rotation.z = fr; head.add(f);
 }
 
