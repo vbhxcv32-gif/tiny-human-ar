@@ -114,6 +114,7 @@
     <li>แตะที่ตัวเขาเพื่ออุ้มขึ้น แตะอีกครั้งเพื่อปล่อย</li>
     <li>ปุ่มขนมจะวางของกินตรงวงกลม เขาจะเดินไปหาเอง</li>
     <li>ลากนิ้วไปมาบนหัวเขาเพื่อลูบหัว</li>
+    <li>เปิดตรวจจับมือแล้วเล่นด้วยมือจริงได้ แบมือให้เขาขึ้นมายืน ชี้นิ้วแหย่หรือลูบ หนีบสองนิ้วเพื่อหยิบขึ้นมา</li>
     <li>ปุ่มพูดคุยเปิดช่องพิมพ์ สั่งท่าได้ เช่น นั่งสิ กระโดดสิ โบกมือหน่อย หมุนตัว ยืดเส้น นอน ยืน</li>
     <li>ถ้าอยากพูดด้วยเสียง ต้องเปิดหน้านี้ในแอป Chrome จริงๆ ไม่ใช่หน้าต่างที่เด้งมาจากแอปอื่น</li>
   </ul>
@@ -154,6 +155,10 @@
       <button data-pose="กระโดด">กระโดด</button>
       <button data-pose="หมุน">หมุนตัว</button>
       <button data-pose="ยืดเส้น">ยืดเส้น</button>
+      <button data-pose="ขัดสมาธิ">ขัดสมาธิ</button>
+      <button data-pose="กอด">ขอกอด</button>
+      <button data-pose="เขิน">เขิน</button>
+      <button data-pose="ร้องไห้">ร้องไห้</button>
     </div>
     <div id="eyeLine">ตาจริงยังไม่เปิด</div>
     <div class="row"><input id="keyIn" placeholder="วางคีย์ Gemini ที่นี่" autocomplete="off">
@@ -396,7 +401,7 @@ snack.castShadow = true; snack.visible = false;
 scene.add(snack);
 
 // ───────────────────────── สถานะ ─────────────────────────
-const S = {placed:false, mode:'idle', t:0, held:false, onHand:false, holdDist:0.35, drop:0.35, pet:0,
+const S = {placed:false, mode:'idle', t:0, held:false, onHand:false, pinched:false, holdDist:0.35, drop:0.35, pet:0,
            groundY:0, vel:0, target:null, chew:0, speakT:0, turn:0};
 const say = document.getElementById('say'), hint = document.getElementById('hint');
 const occBtn = document.getElementById('occ');
@@ -455,7 +460,11 @@ const POSES = [
   [/โบก|ทักทาย|ไฮ|หวัดดี|สวัสดี|wave|hi|hello/i, 'wave', ['หวัดดีครับ', 'ไฮ', 'สวัสดีครับ']],
   [/กระโดด|โดด|กะโดด|jump/i, 'jump', ['ดูนี่', 'เย้', 'โดดได้สูงนะ']],
   [/หมุน|ปั่น|spin|turn/i, 'spin', ['โอ๊ย เวียนหัว', 'หมุนแล้วนะ', 'ดูสิ']],
-  [/ยืด|บิดขี้เกียจ|stretch/i, 'stretch', ['อือออ สบาย', 'เมื่อยพอดี', 'ยืดหน่อย']]
+  [/ยืด|บิดขี้เกียจ|stretch/i, 'stretch', ['อือออ สบาย', 'เมื่อยพอดี', 'ยืดหน่อย']],
+  [/ขัดสมาธิ|นั่งพื้น|crossleg/i, 'crossleg', ['นั่งแบบนี้สบายกว่า', 'ขัดสมาธิละกัน']],
+  [/กอด|hug/i, 'hug', ['มากอดหน่อยสิ', 'กางแขนรอแล้วนะ']],
+  [/เขิน|อาย|shy/i, 'shy', ['อย่ามองสิ', 'เขินนะเนี่ย']],
+  [/ร้องไห้|งอแง|cry/i, 'cry', ['ฮือออ', 'ไม่ได้เศร้านะ ฝุ่นเข้าตา']]
 ];
 function tryPose(text){
   if (!L.alive || L.job || S.held) return false;
@@ -512,7 +521,7 @@ const FRESH = () => ({
   name:'', born:Date.now(), seen:Date.now(), alive:true, gone:0,
   food:.85, rest:.85, clean:.85, loo:.85, bond:.2, health:1,
   shirt:0, shirtColor:0, chat:[], asleep:false, cares:0, meals:0, days:0, bought:0, trip:0,
-  who:'', hurt:1, trust:0.15, talky:0.3, rough:0, job:null, want:''
+  who:'', hurt:1, trust:0.15, talky:0.3, rough:0, irk:0, job:null, want:''
 });
 let L = FRESH();
 try { const raw = localStorage.getItem(KEY); if (raw) L = Object.assign(FRESH(), JSON.parse(raw)); } catch(e){}
@@ -893,6 +902,7 @@ function pose(dt){
     neck.rotation.x = -0.25;
     return;
   }
+  if (S.mode !== 'crossleg'){ legL.rotation.z = 0; legR.rotation.z = 0; }
   if (S.mode === 'walk'){
     const sw = Math.sin(S.t*9);
     legL.rotation.x =  sw*0.6;  legR.rotation.x = -sw*0.6;
@@ -910,6 +920,69 @@ function pose(dt){
     armL.rotation.x = armR.rotation.x = 0;
     armL.rotation.z =  0.22; armR.rotation.z = -0.22;
     gazeAtYou(dt, 0.85);
+  } else if (S.mode === 'pinched'){
+    // ถูกหนีบห้อยอยู่ ขาแกว่ง แขนเกร็ง
+    armL.rotation.z = 1.5 + Math.sin(S.t*8)*0.2; armR.rotation.z = -1.5 - Math.sin(S.t*8)*0.2;
+    armL.rotation.x = armR.rotation.x = 0;
+    legL.rotation.x = Math.sin(S.t*6)*0.6; legR.rotation.x = -Math.sin(S.t*6)*0.6;
+    neck.rotation.x = -0.2; neck.rotation.y = Math.sin(S.t*2)*0.2;
+  } else if (S.mode === 'poke'){
+    // โดนแหย่ ผงะถอย
+    const k = Math.max(0, 1 - S.t*1.2);
+    hip.position.y = H*0.46 + breathe - k*H*0.03;
+    armL.rotation.z = 0.12 + k*1.1; armR.rotation.z = -0.12 - k*1.1;
+    armL.rotation.x = armR.rotation.x = -k*0.5;
+    legL.rotation.x = legR.rotation.x = -k*0.25;
+    neck.rotation.x = -k*0.35; neck.rotation.y = Math.sin(S.t*16)*0.12*k;
+    if (S.t > 1.4) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'annoyed'){
+    // หงุดหงิด เท้าสะเอว กระทืบเท้า
+    armL.rotation.z = 1.05; armR.rotation.z = -1.05;
+    armL.rotation.x = armR.rotation.x = 0.45;
+    const st = Math.max(0, Math.sin(S.t*9));
+    legL.rotation.x = -st*0.5; legR.rotation.x = 0;
+    neck.rotation.x = -0.12; neck.rotation.y = Math.sin(S.t*5)*0.3;
+    if (S.t > 2.6) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'shy'){
+    // เขิน ยกมือปิดหน้า
+    armL.rotation.x = -2.3; armR.rotation.x = -2.3;
+    armL.rotation.z = 0.5; armR.rotation.z = -0.5;
+    legL.rotation.x = legR.rotation.x = 0;
+    neck.rotation.x = 0.35; neck.rotation.y = Math.sin(S.t*3)*0.25;
+    if (S.t > 2.4) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'reach'){
+    // เอื้อมมือตามมือที่หนีไป เขย่งเท้า
+    const k = 0.75 + Math.sin(S.t*4)*0.25;
+    armL.rotation.x = -2.5*k; armR.rotation.x = -2.5*k;
+    armL.rotation.z = 0.35; armR.rotation.z = -0.35;
+    legL.rotation.x = legR.rotation.x = 0;
+    hip.position.y = H*0.46 + breathe + 0.004*k;
+    gazeAtYou(dt, 1);
+    if (S.t > 3) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'crossleg'){
+    // นั่งขัดสมาธิ
+    hip.position.y = H*0.22 + breathe;
+    legL.rotation.x = legR.rotation.x = -1.75;
+    legL.rotation.z = 0.5; legR.rotation.z = -0.5;
+    armL.rotation.z = 0.5; armR.rotation.z = -0.5;
+    armL.rotation.x = armR.rotation.x = 0.3;
+    gazeAtYou(dt, 0.8);
+  } else if (S.mode === 'hug'){
+    // กางแขนขอกอด
+    armL.rotation.x = -1.3; armR.rotation.x = -1.3;
+    armL.rotation.z = 0.75; armR.rotation.z = -0.75;
+    legL.rotation.x = legR.rotation.x = 0;
+    gazeAtYou(dt, 1);
+    if (S.t > 3) { S.mode = 'idle'; S.t = 0; }
+  } else if (S.mode === 'cry'){
+    // ร้องไห้ เอามือขยี้ตา ไหล่สั่น
+    armL.rotation.x = -2.4; armR.rotation.x = -2.4;
+    armL.rotation.z = 0.35 + Math.sin(S.t*14)*0.08;
+    armR.rotation.z = -0.35 - Math.sin(S.t*14)*0.08;
+    legL.rotation.x = legR.rotation.x = 0;
+    neck.rotation.x = 0.4; neck.rotation.y = 0;
+    hip.position.y = H*0.46 + breathe + Math.sin(S.t*13)*0.0015;
+    if (S.t > 4) { S.mode = 'idle'; S.t = 0; }
   } else if (S.mode === 'wave'){
     armR.rotation.z = -2.1 + Math.sin(S.t*11)*0.35; armR.rotation.x = 0;
     armL.rotation.z = 0.12; armL.rotation.x = 0;
@@ -1028,7 +1101,9 @@ function update(dt, frame){
   if (!S.placed) return;
 
   handTick(dt);
-  if (S.onHand){
+  if (S.pinched){
+    // ห้อยอยู่ระหว่างสองนิ้ว handTick จัดตำแหน่งให้แล้ว
+  } else if (S.onHand){
     // ยืนอยู่บนฝ่ามือ handTick จัดตำแหน่งให้แล้ว
   } else if (S.held){
     // ลอยอยู่ตรงจุดที่นิ้วจับไว้บนจอ ลากนิ้วย้ายตัวเขาได้
@@ -1182,6 +1257,7 @@ function dragHeld(ev){
 }
 
 function tap(ev){
+  if (S.pinched) return;
   if (Date.now() - petJust < 500) return;      // เพิ่งลูบหัวไป ไม่ใช่ตั้งใจอุ้ม
   if (L.job){ tell(JOBS[L.job.k].start + ' อย่าเพิ่งไปกวนเขา', 3.5); return; }
   if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
@@ -1475,10 +1551,10 @@ function palmToScreen(cx, cy, wPx){
   return {x, y, d, raw:[cx, cy], va, sa};
 }
 // แปลงเป็นจุดในโลก โดยใช้มุมกล้องของเฟรมปัจจุบัน ไม่ใช่ของตอนที่ตรวจเจอ
-function palmWorld(){
-  if (!palm) return null;
-  const v = new THREE.Vector3(palm.x*2 - 1, -(palm.y*2 - 1), 0.5).unproject(camera);
-  return camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), palm.d);
+function ptWorld(o){
+  if (!o) return null;
+  const v = new THREE.Vector3(o.x*2 - 1, -(o.y*2 - 1), 0.5).unproject(camera);
+  return camera.position.clone().addScaledVector(v.sub(camera.position).normalize(), o.d);
 }
 
 async function handLoop(){
@@ -1494,8 +1570,20 @@ async function handLoop(){
           const cy = ids.reduce((a,i) => a + lm[i].y, 0)/ids.length;
           const wPx = Math.hypot(lm[5].x - lm[17].x, lm[5].y - lm[17].y) * camEl.videoWidth;
           palm = palmToScreen(cx, cy, wPx); palmSeen = performance.now();
-          handLine.textContent = 'มือ: เห็นแล้ว จอ ' + palm.x.toFixed(2) + ',' + palm.y.toFixed(2) +
-            ' ดิบ ' + palm.raw[0].toFixed(2) + ',' + palm.raw[1].toFixed(2) +
+          // อ่านท่ามือ นิ้วไหนเหยียด หยิบอยู่ไหม ปลายนิ้วชี้อยู่ตรงไหน
+          const span = Math.hypot(lm[0].x - lm[9].x, lm[0].y - lm[9].y) || 0.1;
+          const out = (tip, pip) =>
+            Math.hypot(lm[0].x - lm[tip].x, lm[0].y - lm[tip].y) >
+            Math.hypot(lm[0].x - lm[pip].x, lm[0].y - lm[pip].y)*1.08;
+          const f = [out(8,6), out(12,10), out(16,14), out(20,18)];
+          const open = f.filter(Boolean).length;
+          const pinchGap = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y)/span;
+          palm.grip = pinchGap < 0.45 ? 'pinch' : (f[0] && open <= 2) ? 'point'
+                    : open >= 3 ? 'open' : 'fist';
+          palm.tip = palmToScreen(lm[8].x, lm[8].y, wPx);
+          palm.nip = palmToScreen((lm[4].x + lm[8].x)/2, (lm[4].y + lm[8].y)/2, wPx);
+          handLine.textContent = 'มือ: ' + palm.grip + ' นิ้วเหยียด ' + open +
+            ' จอ ' + palm.x.toFixed(2) + ',' + palm.y.toFixed(2) +
             ' วิดีโอ ' + camEl.videoWidth + 'x' + camEl.videoHeight +
             ' จอ ' + innerWidth + 'x' + innerHeight + ' ระยะ ' + palm.d.toFixed(2) + ' ม.';
         } else if (performance.now() - palmSeen > 350) palm = null;
@@ -1521,32 +1609,115 @@ const toScreen = v => {
   const q = v.clone().project(camera);
   return {x:(q.x*0.5 + 0.5)*innerWidth, y:(-q.y*0.5 + 0.5)*innerHeight, on: q.z < 1};
 };
+let tipIn = false, pokeT = 0, petT = 0, gripWas = '';
 function handTick(dt){
-  const pw = palmWorld();
-  palmRing.visible = handOn && !!pw;
-  if (pw){ palmRing.position.copy(pw); palmRing.lookAt(camera.position);
-           palmRing.scale.setScalar(Math.max(0.35, palm.d*1.6)); }
-  if (!handOn || !S.placed || S.held || L.job || !L.alive){ if (S.onHand) dropOffHand(false); return; }
-  if (S.onHand){
-    if (!pw){ dropOffHand(false); return; }
-    const want = pw.clone().setY(pw.y + H*0.06);
-    person.position.lerp(want, 1 - Math.pow(0.0004, dt));
-    if (S.mode !== 'talk') S.mode = 'idle';
+  const pw = ptWorld(palm);
+  const tw = palm && palm.tip ? ptWorld(palm.tip) : null;
+  const nw = palm && palm.nip ? ptWorld(palm.nip) : null;
+  const grip = palm ? palm.grip : '';
+  L.irk = Math.max(0, (L.irk || 0) - dt*0.004);        // ความรำคาญค่อยๆ จางไปเอง
+  if (pokeT > 0) pokeT -= dt;
+  if (petT > 0) petT -= dt;
+
+  // วงแหวนชี้จุดที่ระบบกำลังใช้ ปลายนิ้วตอนชี้หรือหยิบ ฝ่ามือตอนแบ
+  const act = (grip === 'point' && tw) ? tw : (grip === 'pinch' && nw) ? nw : pw;
+  palmRing.visible = handOn && !!act;
+  if (act){
+    palmRing.position.copy(act); palmRing.lookAt(camera.position);
+    palmRing.scale.setScalar(Math.max(0.2, palm.d * (grip === 'open' ? 1.6 : 0.6)));
+    palmRing.material.color.setHex(grip === 'pinch' ? 0xffc27a : grip === 'point' ? 0xa0ffb0 : 0x7fd4ff);
+  }
+
+  if (!handOn || !S.placed || S.held || L.job || !L.alive){
+    if (S.onHand) dropOffHand(false);
+    if (S.pinched){ S.pinched = false; S.vel = 0; }
     return;
   }
-  if (!pw){ nearHand = 0; return; }
-  // วัดว่ามือกับตัวเขาอยู่ใกล้กันบนหน้าจอไหม เพราะสายตาคนตัดสินจากสิ่งที่เห็น ไม่ใช่ระยะจริง
-  const a = toScreen(person.position.clone().setY(person.position.y + H*0.2));
+
+  const body = toScreen(person.position.clone().setY(person.position.y + H*0.45));
+  const head = toScreen(person.position.clone().setY(person.position.y + H*0.92));
+  const near = Math.max(70, Math.min(innerWidth, innerHeight)*0.13);
+
+  // ───── หยิบขึ้นมาด้วยสองนิ้ว ─────
+  if (S.pinched){
+    if (!nw || grip !== 'pinch'){
+      S.pinched = false; S.vel = 0; nearHand = 0;
+      speak(pick(['อุ๊ยย', 'ปล่อยแล้วเหรอ', 'โอ๊ะ']));
+    } else {
+      person.position.lerp(nw.clone().setY(nw.y - H*0.52), 1 - Math.pow(0.0004, dt));
+      S.mode = 'pinched'; return;
+    }
+  }
+  if (grip === 'pinch' && nw && !S.onHand){
+    const n = toScreen(nw);
+    if (n.on && body.on && Math.hypot(n.x - body.x, n.y - body.y) < near*1.5 && !L.asleep){
+      S.pinched = true; S.target = null; S.vel = 0; S.mode = 'pinched'; S.t = 0;
+      speak(L.trust > 0.55 ? pick(['หวาาา', 'ระวังนะ', 'สูงจัง']) : pick(['อย่าเพิ่งจับ', 'ตกใจหมด']));
+      return;
+    }
+  }
+
+  // ───── นิ้วชี้ แหย่ กับ ลูบหัว ─────
+  if (grip === 'point' && tw){
+    const t = toScreen(tw);
+    const dHead = Math.hypot(t.x - head.x, t.y - head.y);
+    const dBody = Math.hypot(t.x - body.x, t.y - body.y);
+    const inside = t.on && (dHead < near || dBody < near);
+    if (inside && !tipIn && pokeT <= 0 && !L.asleep){
+      if (dHead < dBody && L.trust > 0.3){       // แตะหัวเบาๆ คือลูบ
+        S.mode = 'pet'; S.t = 0; petT = 2.2;
+        L.bond = clamp01(L.bond + 0.03); L.trust = clamp01(L.trust + 0.015); saveLife();
+        speak(pick(['อื้อออ', 'ชอบจัง', 'อย่าหยุดนะ', 'เอ๊ะ… เขินอะ']));
+      } else {                                    // แหย่ตัว
+        pokeT = 0.5; L.irk = Math.min(1, (L.irk || 0) + 0.17);
+        if (L.irk > 0.7){
+          S.mode = 'annoyed'; S.t = 0;
+          L.trust = clamp01(L.trust - 0.03); L.bond = clamp01(L.bond - 0.01);
+          speak(pick(['พอแล้วนะ!', 'หยุดแหย่ได้แล้ว', 'โกรธแล้วนะ']));
+        } else if (L.irk > 0.34){
+          S.mode = 'annoyed'; S.t = 0;
+          speak(pick(['อย่าแหย่สิ', 'เจ็บนะ', 'จั๊กจี้']));
+        } else {
+          S.mode = L.trust > 0.5 ? 'shy' : 'poke'; S.t = 0;
+          speak(pick(['เอ๊ะ', 'อะไรเนี่ย', 'โอ๊ย', 'ฮี่ๆ']));
+        }
+        saveLife();
+      }
+    }
+    tipIn = inside;
+  } else {
+    // เพิ่งลูบอยู่แล้วเอามือหนีไป เขาจะเอื้อมตาม
+    if (petT > 0 && gripWas === 'point' && L.bond > 0.3){
+      S.mode = 'reach'; S.t = 0; petT = 0;
+      speak(pick(['เอ๊ะ… ไปแล้วเหรอ', 'ยังไม่พอนี่', 'อีกหน่อยสิ']));
+    }
+    tipIn = false;
+  }
+  gripWas = grip;
+
+  // ───── ยืนบนฝ่ามือ ─────
+  if (S.onHand){
+    if (!pw || grip === 'fist'){ dropOffHand(false); return; }
+    const want = pw.clone().setY(pw.y + H*0.06);
+    person.position.lerp(want, 1 - Math.pow(0.0004, dt));
+    if (L.rest < 0.25 && !L.asleep && Math.random() < dt*0.12){
+      L.asleep = true; saveLife(); speak('ขอหลับตรงนี้แป๊บนึง…');
+    }
+    if (S.mode !== 'talk' && S.mode !== 'pet' && S.mode !== 'annoyed' && S.mode !== 'shy'
+        && S.mode !== 'crossleg') S.mode = L.asleep ? 'lie' : 'idle';
+    return;
+  }
+  if (!pw || grip !== 'open'){ nearHand = 0; return; }
   const b = toScreen(pw);
-  const px = Math.hypot(a.x - b.x, a.y - b.y);
   const reach = Math.max(110, Math.min(innerWidth, innerHeight)*0.33);
-  if (a.on && b.on && px < reach && !L.asleep){
+  if (body.on && b.on && Math.hypot(body.x - b.x, body.y - b.y) < reach && !L.asleep){
+    if (L.irk > 0.7){ hint.textContent = 'เขากำลังงอนอยู่ ไม่ยอมขึ้นมือ'; nearHand = 0; return; }
     nearHand += dt;
-    hint.textContent = 'เห็นมือแล้ว ถือนิ่งๆ อีกนิด…';
+    hint.textContent = 'แบมือนิ่งๆ อีกนิด…';
     if (nearHand > 0.6){
       S.onHand = true; S.target = null; S.vel = 0;
-      hint.textContent = 'เขาอยู่บนมือคุณแล้ว เอามือออกเขาจะตก';
-      speak(L.trust > 0.5 ? 'ขอขึ้นไปนั่งด้วยคนนะ' : 'จะ… จะให้ขึ้นเหรอ');
+      hint.textContent = 'เขาอยู่บนมือคุณแล้ว · ชี้นิ้วเพื่อแหย่หรือลูบ · หนีบสองนิ้วเพื่อหยิบ';
+      speak(L.trust > 0.5 ? pick(['ขอขึ้นไปนั่งด้วยคนนะ', 'อุ่นดีจัง']) : pick(['จะ… จะให้ขึ้นเหรอ', 'ไม่หล่นใช่ไหม']));
       L.bond = clamp01(L.bond + 0.03); L.trust = clamp01(L.trust + 0.02); saveLife();
     }
   } else nearHand = Math.max(0, nearHand - dt);
@@ -1667,6 +1838,10 @@ L.health < 0.4 ? 'ตอนนี้คุณไม่ค่อยสบาย �
 (L.talky > 0.7 ? 'คุณพูดมากขึ้นกว่าตอนแรกชัดเจน เล่าเรื่องเองได้'
  : L.talky < 0.25 ? 'ช่วงนี้คุณพูดน้อยลงกว่าเดิม' : ''),
 (L.rough > 0.5 ? 'เจ้าของเพิ่งทำคุณตกหรือเขย่าแรง คุณยังผวาอยู่ ระวังตัวกับเขา' : ''),
+((L.irk || 0) > 0.6 ? 'เจ้าของเพิ่งเอานิ้วแหย่คุณซ้ำๆ จนรำคาญ ตอนนี้คุณงอนเขาอยู่ ตอบแบบไม่ค่อยพอใจ'
+ : (L.irk || 0) > 0.3 ? 'เจ้าของชอบเอานิ้วมาแหย่ คุณเริ่มรำคาญนิดๆ' : ''),
+(S.onHand ? 'ตอนนี้คุณกำลังยืนอยู่บนฝ่ามือของเจ้าของ'
+ : S.pinched ? 'ตอนนี้เจ้าของหนีบตัวคุณไว้ระหว่างสองนิ้ว ห้อยอยู่กลางอากาศ' : ''),
 L.hurt > 0.15 ? 'คุณเพิ่งโดนทำร้ายมา ยังมีแผลพันผ้าอยู่ เจ็บตัว เรี่ยวแรงน้อย พูดสั้นกว่าปกติ เจ้าของคือคนที่พาคุณออกมาจากกล่อง' : '',
 L.hurt <= 0.15 && L.days < 7 ? 'แผลของคุณหายดีแล้ว คุณรู้ว่าใครเป็นคนดูแลจนหาย' : '',
 'ให้สถานะพวกนี้ออกมาในคำพูดอย่างเป็นธรรมชาติ ห้ามอ่านตัวเลขออกมาตรงๆ',
