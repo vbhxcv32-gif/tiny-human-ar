@@ -383,7 +383,7 @@ neck.add(neckCol);
 const eyes = [];
 for (const sx of [-1, 1]){
   const g = new THREE.Group();
-  g.position.set(sx*H*0.052, H*0.012, H*0.085);
+  g.position.set(sx*H*0.052, H*0.012, H*0.108);
   const white = piece(new THREE.SphereGeometry(H*0.028, 12, 10), 0xfbf6f0, 0, 0, 0);
   white.scale.set(1, 0.92, 0.62);
   const iris = piece(new THREE.SphereGeometry(H*0.015, 12, 10), 0x3d2a1c, 0, 0, H*0.016);
@@ -401,14 +401,14 @@ for (const sx of [-1, 1]){
   eyes.push({g, lid, iris});
 }
 const browGeo = new THREE.BoxGeometry(H*0.046, H*0.009, H*0.012);
-const browL = piece(browGeo, HAIR, -H*0.052, H*0.055, H*0.092);
-const browR = piece(browGeo, HAIR,  H*0.052, H*0.055, H*0.092);
+const browL = piece(browGeo, HAIR, -H*0.052, H*0.055, H*0.114);
+const browR = piece(browGeo, HAIR,  H*0.052, H*0.055, H*0.114);
 head.add(browL, browR);
-const mouth = piece(new THREE.BoxGeometry(H*0.042, H*0.008, H*0.01), 0x9c5b4e, 0, -H*0.055, H*0.096);
+const mouth = piece(new THREE.BoxGeometry(H*0.042, H*0.008, H*0.01), 0x9c5b4e, 0, -H*0.05, H*0.113);
 head.add(mouth);
 // ผมหน้าม้า ให้ผมมีความหนา ไม่ใช่หมวกเกลี้ยง
 for (const [fx, fr] of [[-0.085, 0.3], [-0.03, -0.12], [0.03, 0.12], [0.085, -0.3]]){
-  const f = piece(new THREE.BoxGeometry(H*0.062, H*0.075, H*0.03), HAIR, fx*H, H*0.072, H*0.082);
+  const f = piece(new THREE.BoxGeometry(H*0.062, H*0.075, H*0.03), HAIR, fx*H, H*0.072, H*0.097);
   f.rotation.z = fr; head.add(f);
 }
 
@@ -432,7 +432,7 @@ legR.add(piece(new THREE.BoxGeometry(H*0.08, H*0.035, H*0.12), SHOE, 0, -H*0.36,
 const WRAP = 0xf2ece2;
 const wrapArm = piece(new THREE.CylinderGeometry(H*0.046, H*0.046, H*0.11, 10), WRAP, 0, -H*0.17, 0);
 const wrapLeg = piece(new THREE.CylinderGeometry(H*0.056, H*0.056, H*0.10, 10), WRAP, 0, -H*0.26, 0);
-const wrapHead = piece(new THREE.BoxGeometry(H*0.055, H*0.028, H*0.012), WRAP, -H*0.07, -H*0.028, H*0.105);
+const wrapHead = piece(new THREE.BoxGeometry(H*0.055, H*0.028, H*0.012), WRAP, -H*0.072, -H*0.022, H*0.108);
 wrapHead.rotation.set(0, -0.45, 0.35);   // พลาสเตอร์ปิดแผลที่แก้ม
 armL.add(wrapArm); legR.add(wrapLeg); head.add(wrapHead);
 
@@ -949,11 +949,11 @@ function face(dt){
   browL.position.y += (H*0.055 + lift - browL.position.y) * (1 - Math.pow(0.004, dt));
   browR.position.y = browL.position.y;
   // ปาก ยิ้มกว้างเวลาอารมณ์ดี เบ้เวลาไม่พอใจ อ้าเวลาพูด
-  let w = 1, h = 1, my = -H*0.055, mr = 0;
+  let w = 1, h = 1, my = -H*0.05, mr = 0;
   if (S.mode === 'talk'){ h = 1.6 + Math.sin(S.t*13)*0.8; w = 0.8; }
   else if (S.mode === 'cry'){ w = 1.25; h = 2.2; mr = 0; }
   else if (irk > 0.34 || S.mode === 'annoyed'){ w = 0.72; h = 1; mr = 0.25; }
-  else if (m > 0.68){ w = 1.3; h = 1.1; my = -H*0.052; }
+  else if (m > 0.68){ w = 1.3; h = 1.1; my = -H*0.047; }
   else if (m < 0.3 || L.hurt > 0.5){ w = 0.85; h = 1; mr = -0.18; }
   mouth.scale.x += (w - mouth.scale.x) * (1 - Math.pow(0.004, dt));
   mouth.scale.y += (h - mouth.scale.y) * (1 - Math.pow(0.004, dt));
