@@ -356,6 +356,10 @@ const person = new THREE.Group();
 const hip = new THREE.Group();            hip.position.y = H*0.46;  person.add(hip);
 const torso = piece(new THREE.CapsuleGeometry(H*0.115, H*0.20, 4, 12), CLOTH, 0, H*0.12, 0);
 hip.add(torso);
+const collar = piece(new THREE.CylinderGeometry(H*0.062, H*0.072, H*0.028, 12), CLOTH, 0, H*0.245, 0);
+hip.add(collar);
+const hem = piece(new THREE.CylinderGeometry(H*0.118, H*0.112, H*0.03, 14), CLOTH, 0, -H*0.005, 0);
+hip.add(hem);
 const neck = new THREE.Group();           neck.position.y = H*0.26;  hip.add(neck);
 const head = piece(new THREE.SphereGeometry(H*0.135, 20, 16), SKIN, 0, H*0.12, 0);
 neck.add(head);
@@ -364,9 +368,49 @@ head.add(hairCap);
 // ผมยาว ใช้เฉพาะบางคน ซ่อนไว้ก่อน
 const hairLong = piece(new THREE.CapsuleGeometry(H*0.105, H*0.17, 4, 12), HAIR, 0, -H*0.10, -H*0.045);
 hairLong.scale.set(1, 1, 0.62); hairLong.visible = false; head.add(hairLong);
-const eyeGeo = new THREE.SphereGeometry(H*0.022, 10, 8);
-head.add(piece(eyeGeo, 0x241a14, -H*0.05, H*0.01, H*0.118));
-head.add(piece(eyeGeo, 0x241a14,  H*0.05, H*0.01, H*0.118));
+// ───── ใบหน้า ตาขาว ม่านตา เปลือกตาที่กะพริบได้ คิ้ว และปาก ─────
+head.scale.set(1, 1.06, 0.96);                       // หัวรีขึ้นนิด ไม่กลมเป๊ะเหมือนลูกบอล
+const jaw = piece(new THREE.SphereGeometry(H*0.105, 16, 12), SKIN, 0, -H*0.055, H*0.012);
+jaw.scale.set(0.92, 0.78, 0.95); head.add(jaw);      // คาง
+const earGeo = new THREE.SphereGeometry(H*0.028, 8, 8);
+const earL = piece(earGeo, SKIN, -H*0.128, -H*0.005, 0);
+const earR = piece(earGeo, SKIN,  H*0.128, -H*0.005, 0);
+earL.scale.set(0.45, 1, 0.75); earR.scale.set(0.45, 1, 0.75);
+head.add(earL, earR);
+const neckCol = piece(new THREE.CylinderGeometry(H*0.045, H*0.05, H*0.045, 10), SKIN, 0, H*0.015, 0);
+neck.add(neckCol);
+
+const eyes = [];
+for (const sx of [-1, 1]){
+  const g = new THREE.Group();
+  g.position.set(sx*H*0.052, H*0.012, H*0.085);
+  const white = piece(new THREE.SphereGeometry(H*0.028, 12, 10), 0xfbf6f0, 0, 0, 0);
+  white.scale.set(1, 0.92, 0.62);
+  const iris = piece(new THREE.SphereGeometry(H*0.015, 12, 10), 0x3d2a1c, 0, 0, H*0.016);
+  iris.scale.set(1, 1, 0.5);
+  const pupil = piece(new THREE.SphereGeometry(H*0.0072, 8, 8), 0x140d08, 0, 0, H*0.022);
+  pupil.scale.set(1, 1, 0.4);
+  const spark = piece(new THREE.SphereGeometry(H*0.004, 6, 6), 0xffffff, H*0.005, H*0.006, H*0.024);
+  // เปลือกตา หมุนลงมาปิดเวลากะพริบ
+  const lid = new THREE.Group(); lid.position.set(0, 0, 0);
+  const lidMesh = piece(new THREE.SphereGeometry(H*0.0295, 12, 8, 0, Math.PI*2, 0, Math.PI*0.5), SKIN, 0, 0, 0);
+  lidMesh.scale.set(1, 1, 0.66); lid.add(lidMesh);
+  lid.rotation.x = -0.62;                            // ลืมตา
+  g.add(white, iris, pupil, spark, lid);
+  head.add(g);
+  eyes.push({g, lid, iris});
+}
+const browGeo = new THREE.BoxGeometry(H*0.046, H*0.009, H*0.012);
+const browL = piece(browGeo, HAIR, -H*0.052, H*0.055, H*0.092);
+const browR = piece(browGeo, HAIR,  H*0.052, H*0.055, H*0.092);
+head.add(browL, browR);
+const mouth = piece(new THREE.BoxGeometry(H*0.042, H*0.008, H*0.01), 0x9c5b4e, 0, -H*0.055, H*0.096);
+head.add(mouth);
+// ผมหน้าม้า ให้ผมมีความหนา ไม่ใช่หมวกเกลี้ยง
+for (const [fx, fr] of [[-0.085, 0.3], [-0.03, -0.12], [0.03, 0.12], [0.085, -0.3]]){
+  const f = piece(new THREE.BoxGeometry(H*0.062, H*0.075, H*0.03), HAIR, fx*H, H*0.072, H*0.082);
+  f.rotation.z = fr; head.add(f);
+}
 
 function limb(len, thick, color, px){
   const g = new THREE.Group(); g.position.set(px, 0, 0);
@@ -374,6 +418,10 @@ function limb(len, thick, color, px){
   g.add(m); return g;
 }
 const armL = limb(H*0.26, H*0.035, SKIN, -H*0.13), armR = limb(H*0.26, H*0.035, SKIN,  H*0.13);
+for (const a of [armL, armR]){
+  const hand = piece(new THREE.SphereGeometry(H*0.042, 10, 8), SKIN, 0, -H*0.305, 0);
+  hand.scale.set(0.85, 1.05, 0.7); a.add(hand);      // ฝ่ามือ
+}
 armL.position.y = armR.position.y = H*0.22; hip.add(armL, armR);
 const legL = limb(H*0.30, H*0.045, CLOTH, -H*0.06), legR = limb(H*0.30, H*0.045, CLOTH,  H*0.06);
 hip.add(legL, legR);
@@ -612,7 +660,7 @@ function advance(h, present){
 const away = Math.min(14*24, (Date.now() - L.seen)/3600000);
 advance(away, false);
 L.seen = Date.now();
-if (L.asleep && !nightNow()) L.asleep = false;
+L.asleep = false;          // เปิดแอปมาเจอกัน เขาตื่นขึ้นมาทักเสมอ เดี๋ยวค่อยง่วงใหม่ได้
 wearShirt();
 applyWho();
 saveLife();
@@ -761,7 +809,7 @@ function lifeTick(dt){
   if (L.asleep){ if (!nightNow() && L.rest > 0.95) { L.asleep = false; tell('อรุณสวัสดิ์ครับ', 3); } }
   else if (awakeFor <= 0 && nightNow() && L.rest < 0.35) { L.asleep = true; tell('ง่วงแล้ว ขอนอนก่อนนะ', 3); }
   if (S.placed && !S.held) hint.textContent = L.asleep ? 'เขาหลับอยู่ แตะที่ตัวเขาเพื่อปลุก'
-                                                       : 'แตะเพื่ออุ้ม · ลากนิ้วบนหัวเพื่อลูบ · พูดสั่งท่าได้';
+                                                       : 'แตะตัวเขาเพื่ออุ้ม · แตะที่พื้นเพื่อย้ายเขาไปตรงนั้น · ลากนิ้วบนหัวเพื่อลูบ';
 
   if (!L.alive && L.gone && Date.now() - L.gone < 2000) {
     hint.textContent = 'เขาหลับไปแล้ว กด ดูแล เพื่อเริ่มใหม่';
@@ -876,8 +924,46 @@ function faceYou(dt, yaw){
   person.rotation.y += d * (1 - Math.pow(0.05, dt));
 }
 
+// ───────────────────────── สีหน้า ─────────────────────────
+// กะพริบตาเป็นระยะ คิ้วกับปากเปลี่ยนตามอารมณ์จริง
+let blinkT = 2 + Math.random()*3, blinking = 0;
+function face(dt){
+  const shut = L.asleep || !L.alive || S.mode === 'cry' || S.mode === 'pet';
+  blinkT -= dt;
+  if (blinkT <= 0 && !shut){ blinking = 0.13; blinkT = 2.2 + Math.random()*4; }
+  if (blinking > 0) blinking -= dt;
+  const closed = shut || blinking > 0;
+  for (const e of eyes){
+    const want = closed ? 0.12 : -0.62;
+    e.lid.rotation.x += (want - e.lid.rotation.x) * (1 - Math.pow(0.0008, dt));
+  }
+  const m = moodNow(), irk = L.irk || 0;
+  // คิ้ว ขมวดเวลาหงุดหงิดหรือเจ็บ ยกเวลาดีใจหรือตกใจ
+  let tilt = 0, lift = 0;
+  if (irk > 0.34 || S.mode === 'annoyed'){ tilt = -0.42; lift = -H*0.006; }
+  else if (S.mode === 'poke' || S.mode === 'pinched'){ tilt = 0.4; lift = H*0.008; }
+  else if (S.mode === 'cry' || L.hurt > 0.5 || m < 0.3){ tilt = 0.3; lift = -H*0.002; }
+  else if (m > 0.7){ tilt = 0.08; lift = H*0.004; }
+  browL.rotation.z += (-tilt - browL.rotation.z) * (1 - Math.pow(0.004, dt));
+  browR.rotation.z += ( tilt - browR.rotation.z) * (1 - Math.pow(0.004, dt));
+  browL.position.y += (H*0.055 + lift - browL.position.y) * (1 - Math.pow(0.004, dt));
+  browR.position.y = browL.position.y;
+  // ปาก ยิ้มกว้างเวลาอารมณ์ดี เบ้เวลาไม่พอใจ อ้าเวลาพูด
+  let w = 1, h = 1, my = -H*0.055, mr = 0;
+  if (S.mode === 'talk'){ h = 1.6 + Math.sin(S.t*13)*0.8; w = 0.8; }
+  else if (S.mode === 'cry'){ w = 1.25; h = 2.2; mr = 0; }
+  else if (irk > 0.34 || S.mode === 'annoyed'){ w = 0.72; h = 1; mr = 0.25; }
+  else if (m > 0.68){ w = 1.3; h = 1.1; my = -H*0.052; }
+  else if (m < 0.3 || L.hurt > 0.5){ w = 0.85; h = 1; mr = -0.18; }
+  mouth.scale.x += (w - mouth.scale.x) * (1 - Math.pow(0.004, dt));
+  mouth.scale.y += (h - mouth.scale.y) * (1 - Math.pow(0.004, dt));
+  mouth.position.y += (my - mouth.position.y) * (1 - Math.pow(0.004, dt));
+  mouth.rotation.z += (mr - mouth.rotation.z) * (1 - Math.pow(0.004, dt));
+}
+
 // ───────────────────────── ท่าทาง ─────────────────────────
 function pose(dt){
+  face(dt);
   S.t += dt;
   if (avatar) return;                              // ร่างจริงขยับด้วยแอนิเมชันของตัวเอง
   if ((L.asleep || !L.alive) && !S.held){
@@ -1136,6 +1222,8 @@ function update(dt, frame){
       const want = Math.atan2(to.x, to.z);
       S.turn += ((want - S.turn + Math.PI*3) % (Math.PI*2) - Math.PI) * Math.min(1, dt*6);
       person.rotation.y = S.turn;
+    } else if (S.errand === 'walk'){
+      S.target = null; S.errand = null; S.mode = 'idle'; S.t = 0;
     } else if (S.errand === 'sit'){
       S.target = null; S.errand = null; S.mode = 'sit'; S.t = 0;
       tell('นั่งสบายจัง', 3);
@@ -1256,6 +1344,24 @@ function dragHeld(ev){
   }
 }
 
+// จุดบนพื้นที่ตรงกับนิ้วที่แตะ ยิงรังสีลงไปชนระนาบพื้นสมมุติใต้มือถือ
+function groundAt(ev){
+  if (reticle.visible) return new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
+  if (hitTestSource) return null;
+  const nx = ev && ev.clientX !== undefined ? (ev.clientX/innerWidth)*2 - 1 : 0;
+  const ny = ev && ev.clientY !== undefined ? -(ev.clientY/innerHeight)*2 + 1 : -0.25;
+  const v = new THREE.Vector3(nx, ny, 0.5).unproject(camera);
+  const dir = v.sub(camera.position).normalize();
+  const planeY = camera.position.y - (S.drop || 0.35);
+  if (dir.y < -0.03){
+    const t = Math.max(0.2, Math.min(2.2, (planeY - camera.position.y)/dir.y));
+    return camera.position.clone().addScaledVector(dir, t);
+  }
+  const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  f.y = 0; f.normalize();
+  return camera.position.clone().addScaledVector(f, 0.5).setY(planeY);
+}
+
 function tap(ev){
   if (S.pinched) return;
   if (Date.now() - petJust < 500) return;      // เพิ่งลูบหัวไป ไม่ใช่ตั้งใจอุ้ม
@@ -1263,25 +1369,8 @@ function tap(ev){
   if (L.trip){ tell('เขาอยู่อีกเครื่อง กด ดูแล แล้วกดย้ายเพื่อเรียกกลับ', 5); return; }
   if (!S.placed){
     // ไม่มี hit-test ก็วางไว้ข้างหน้ากล้องครึ่งเมตร ต่ำลงมาหน่อยให้เหมือนวางบนโต๊ะ
-    let p;
-    if (reticle.visible) p = new THREE.Vector3().setFromMatrixPosition(reticle.matrix);
-    else if (!hitTestSource){
-      // ยิงรังสีจากจุดที่นิ้วแตะ ลงไปชนระนาบพื้นสมมุติใต้มือถือ
-      // แตะไกลๆ เขาไปอยู่ไกล แตะใกล้ๆ เขามาอยู่ใกล้ ไม่ลอยกลางอากาศเหมือนเดิม
-      const nx = ev && ev.clientX !== undefined ? (ev.clientX/innerWidth)*2 - 1 : 0;
-      const ny = ev && ev.clientY !== undefined ? -(ev.clientY/innerHeight)*2 + 1 : -0.25;
-      const v = new THREE.Vector3(nx, ny, 0.5).unproject(camera);
-      const dir = v.sub(camera.position).normalize();
-      const planeY = camera.position.y - (S.drop || 0.35);
-      if (dir.y < -0.03){
-        const t = Math.max(0.2, Math.min(2.2, (planeY - camera.position.y)/dir.y));
-        p = camera.position.clone().addScaledVector(dir, t);
-      } else {
-        const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-        f.y = 0; f.normalize();
-        p = camera.position.clone().addScaledVector(f, 0.5).setY(planeY);
-      }
-    } else return;
+    const p = groundAt(ev);
+    if (!p) return;
     person.position.copy(p); S.groundY = p.y; S.placed = true;
     person.visible = true; shadowPlane.visible = true;
     hint.textContent = 'แตะที่ตัวเขาเพื่ออุ้มขึ้น';
@@ -1301,17 +1390,29 @@ function tap(ev){
   if (S.held){
     S.held = false; S.vel = 0; S.mode = 'idle'; S.t = 0;
     tell('วืดดด', 1.5);
-  } else if (!onScreen){
-    tell('เขาอยู่นอกจอ กดปุ่ม วางใหม่ แล้ววางเขาใหม่ได้', 4);
-  } else if (L.asleep && px < reach*1.5){
+  } else if (onScreen && L.asleep && px < reach*1.5){
     L.asleep = false; awakeFor = 120; S.mode = 'idle'; S.t = 0; saveLife();
     speak(L.rest < 0.4 ? 'อื้อ… ยังง่วงอยู่เลย' : 'ตื่นแล้วๆ');
-  } else if (px < reach){
+  } else if (onScreen && px < reach){
     S.held = true; S.target = null; S.mode = 'fly'; S.t = 0;
     S.holdDist = Math.max(0.18, camera.position.distanceTo(person.position));
     S.holdX = (tx/innerWidth)*2 - 1; S.holdY = -(ty/innerHeight)*2 + 1;
     L.rough = Math.max(L.rough, 0.15);
     speak(L.trust > 0.6 ? 'หวาาา บินได้' : 'เอ๊ะ จะทำอะไร');
+  } else {
+    // แตะที่พื้นว่าง เขาย้ายไปยืนตรงนั้น ใกล้ก็เดินไป ไกลก็ย้ายไปเลย
+    const g = groundAt(ev);
+    if (!g) return;
+    S.onHand = false; S.pinched = false; S.vel = 0;
+    if (person.position.distanceTo(g) < 0.22 && !L.asleep){
+      S.target = g.clone().setY(S.groundY); S.errand = 'walk';
+      S.mode = 'walk'; S.t = 0;
+    } else {
+      person.position.copy(g); S.groundY = g.y;
+      person.visible = true; shadowPlane.visible = true;
+      S.mode = 'idle'; S.t = 0;
+      if (L.asleep) tell('ย้ายที่นอนให้เขา', 2.5);
+    }
   }
 }
 
